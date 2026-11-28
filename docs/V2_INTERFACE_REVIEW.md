@@ -65,6 +65,8 @@ An ESM consumer of the Drizzle tarball built from the same revision passed all 1
 
 A local smoke test on CUBRID `11.4.6.1963` used published `drizzle-cubrid@0.3.2`, `cubrid-client@1.6.0`, and `drizzle-orm@0.45.4`. It read back the stored rows after a callback commit and callback rollback. It also confirmed that a scope-bound Drizzle insert was visible inside its scope, invisible to the parent client, and absent after scope rollback.
 
+The published Drizzle tarball passed all 22 transaction cases on both local runs. The first full ESM run passed 192 of 193 tests, with one failure while warming the pool for a streaming test. The full rerun passed 193 of 193 with zero skips. CJS live smoke also passed.
+
 | 1.x scenario | Live evidence |
 | --- | --- |
 | Commit on callback success and roll back on rejection with a client or pool. Preserve the driver's error for a failed statement. | [Native commit, rollback and error assertions](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/tests/integration.test.ts#L2139) |
