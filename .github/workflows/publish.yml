@@ -275,6 +275,11 @@ jobs:
           # Candidate job has already checked version/manifest, absence of
           # prior tag/npm release, and the matching merged Release Please PR.
           # Every live DB, TLS, Node/npm smoke, Cookbook, audit and API check passed.
+          if (( GITHUB_RUN_ATTEMPT > 1 )) && gh release view "$EXPECTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            # The next checkout verifies that the existing tag matches the tested commit.
+            echo "::notice::Reusing the existing release $EXPECTED_TAG on this retry."
+            exit 0
+          fi
           gh release create "$EXPECTED_TAG" --repo "$GH_REPO" \
             --target "$CANDIDATE_SHA" \
             --title "cubrid-client $EXPECTED_TAG" \
