@@ -167,6 +167,11 @@ export class CubridClient
     return this.source.timezone;
   }
 
+  /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
+  get supportsTransactionIsolation(): boolean {
+    return this.transaction === CubridClient.prototype.transaction;
+  }
+
   /**
    * Run a statement and return its rows. See {@link QueryOptions} for `signal`
    * and a per-statement `readTimeout`. With `rowMode: "array"` each row is an
