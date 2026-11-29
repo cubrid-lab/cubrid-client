@@ -374,6 +374,43 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
     }
   });
 
+  test("local DATETIME decoding applies daylight saving rules for the stored year", async () => {
+    const previous = process.env.TZ;
+    const client = createClient(TEST_CONFIG);
+    try {
+      for (const zone of ["Asia/Seoul", "America/New_York"]) {
+        process.env.TZ = zone;
+        const [row] = await client.query<{ early: Date; gap: Date; ordinary: Date }>(
+          "SELECT DATETIME'0099-04-02 02:30:00' AS early, DATETIME'2000-04-02 02:30:00' AS gap, " +
+            "DATETIME'2024-04-02 02:30:00' AS ordinary FROM db_root",
+        );
+        assert.ok(row);
+        assert.deepEqual(
+          [row.early, row.gap, row.ordinary].map((value) => [
+            value.getFullYear(),
+            value.getMonth() + 1,
+            value.getDate(),
+            value.getHours(),
+            value.getMinutes(),
+          ]),
+          [
+            [99, 4, 2, 2, 30],
+            [2000, 4, 2, zone === "America/New_York" ? 3 : 2, 30],
+            [2024, 4, 2, 2, 30],
+          ],
+          zone,
+        );
+      }
+    } finally {
+      if (previous === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previous;
+      }
+      await client.close();
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Text charsets (#238)
   // -------------------------------------------------------------------------

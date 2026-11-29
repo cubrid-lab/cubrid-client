@@ -21,6 +21,23 @@ test("parseConnectionString applies default port when omitted", () => {
   assert.equal(config.port, 33000);
 });
 
+test("parseConnectionString strips IPv6 brackets and uses the explicit or default port", () => {
+  assert.deepEqual(parseConnectionString("cubrid://dba:secret@[::1]:33001/demodb"), {
+    host: "::1",
+    port: 33001,
+    database: "demodb",
+    user: "dba",
+    password: "secret",
+  });
+  assert.deepEqual(parseConnectionString("cubrid://[2001:db8::1]/demodb"), {
+    host: "2001:db8::1",
+    port: 33000,
+    database: "demodb",
+    user: "",
+    password: "",
+  });
+});
+
 test("parseConnectionString supports missing password", () => {
   const config = parseConnectionString("cubrid://dba@localhost/demodb");
 

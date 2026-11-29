@@ -264,7 +264,8 @@ export class PacketReader {
 
 /**
  * Build a local-time Date. `new Date(year, ...)` maps years 0 to 99 into the
- * 1900s, so build in a leap year and set the full year afterwards.
+ * 1900s. Set the calendar date before the clock time so any DST adjustment
+ * uses the requested year.
  */
 function localDate(
   year: number,
@@ -275,8 +276,9 @@ function localDate(
   second: number,
   ms: number,
 ): Date {
-  const date = new Date(2000, month, day, hour, minute, second, ms);
+  const date = new Date(2000, 0, 1, 12);
   date.setFullYear(year, month, day);
+  date.setHours(hour, minute, second, ms);
   return date;
 }
 

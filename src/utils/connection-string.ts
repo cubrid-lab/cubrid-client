@@ -21,7 +21,8 @@ export function parseConnectionString(url: string): ConnectionConfig {
     throw new Error("Connection URL must use cubrid:// protocol.");
   }
 
-  if (!parsed.hostname) {
+  const { hostname } = parsed;
+  if (!hostname) {
     throw new Error("Connection URL must include a host.");
   }
 
@@ -38,7 +39,7 @@ export function parseConnectionString(url: string): ConnectionConfig {
   }
 
   return {
-    host: parsed.hostname,
+    host: hostname.startsWith("[") ? hostname.slice(1, -1) : hostname,
     port,
     database,
     user: decodeURIComponent(parsed.username),

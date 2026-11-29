@@ -208,9 +208,10 @@ db.timezone; // "utc"
 - DATE is midnight of that day; TIME is that time on 1970-01-01.
 - DATETIME keeps milliseconds; TIMESTAMP and TIME have none.
 - Years 1 to 99 stay as written in both modes.
-- A local time that does not exist in the process zone, inside a DST gap such as
-  `2026-03-08 02:30` in `America/Los_Angeles`, is moved forward by JavaScript in
-  `"local"` mode; `"utc"` has no gaps and keeps every field.
+- Local decoding applies the process zone's DST rules for the stored date. If
+  the clock time falls in a gap, such as `2026-03-08 02:30` in
+  `America/Los_Angeles`, JavaScript moves it forward. UTC has no gaps and keeps
+  every field.
 - The server does not send impossible calendar fields such as February 30, and the
   zero date rejects the query in both modes (see [zero dates](#zero-dates)).
 - The zone-aware types below are not affected by the option.

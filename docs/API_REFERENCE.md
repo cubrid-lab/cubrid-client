@@ -7,6 +7,7 @@ Complete reference for every public export of `cubrid-client`.
 ## Table of Contents
 
 - [createClient()](#createclient)
+- [parseConnectionString()](#parseconnectionstring)
 - [CubridClient](#cubridclient)
 - [createPool()](#createpool)
 - [CubridPool](#cubridpool)
@@ -106,6 +107,19 @@ await db.close();
 3. A `CubridClient` is returned with lazy connection initialization.
 
 ---
+
+## parseConnectionString()
+
+`parseConnectionString(url: string): ConnectionConfig` parses a `cubrid://` URL
+into `host`, `port`, `database`, `user` and `password`. Surround an IPv6 address
+with brackets in the URL. The returned `host` is the bare address, and the port
+defaults to `33000` if omitted.
+
+```ts
+import { createClient, parseConnectionString } from "cubrid-client";
+
+const db = createClient(parseConnectionString("cubrid://dba@[::1]/demodb"));
+```
 
 ## CubridClient
 
