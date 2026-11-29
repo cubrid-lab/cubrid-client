@@ -587,7 +587,7 @@ export class CubridPool
 
   /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
   get supportsTransactionIsolation(): boolean {
-    return this.transaction === CubridPool.prototype.transaction;
+    return this.transaction === builtinTransaction;
   }
 
   /**
@@ -1531,3 +1531,5 @@ export class CubridPool
     return { host: this.config.host, port: this.config.port, database: this.config.database };
   }
 }
+
+const builtinTransaction = CubridPool.prototype.transaction;

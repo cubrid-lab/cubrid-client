@@ -169,7 +169,7 @@ export class CubridClient
 
   /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
   get supportsTransactionIsolation(): boolean {
-    return this.transaction === CubridClient.prototype.transaction;
+    return this.transaction === builtinTransaction;
   }
 
   /**
@@ -797,6 +797,8 @@ export class CubridClient
     }
   }
 }
+
+const builtinTransaction = CubridClient.prototype.transaction;
 
 /**
  * destroy() of `connection`, or for a custom connection without one, a close()
