@@ -157,7 +157,12 @@ retained and no Release is created for it.
    cause and use **Actions → Publish verified npm release → Run workflow**,
    `confirmation=PUBLISH`, `recovery_tag=vX.Y.Z`. The workflow validates
    that immutable tag through the same checks. A historical candidate that
-   fails a current Cookbook check stays blocked.
+   fails a current Cookbook check stays blocked. A manual dispatch can run
+   newer workflow code from `main`. The archive's `gitHead` still has to match
+   the recovery tag, and the registry's integrity has to match that archive.
+   If only the post-publication integrity check fails, rerun that failed job
+   from the same workflow run to verify the original archive. A fresh run
+   can stop early when it sees the published version and its GitHub Release.
 9. Release Please does **not** propose the following version until the
    current `package.json` version has both a GitHub Release and the **exact
    corresponding public npm version**. Missing or unavailable registry data
