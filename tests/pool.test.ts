@@ -727,6 +727,10 @@ test("pool: a transaction whose rollback failed is closed, not reused", async ()
 test("pool: per-call transaction options other than the pool's close the connection afterwards", async () => {
   const { pool, connections, destroyed } = setup({ isolationLevel: "repeatable read" });
 
+  assert.equal(pool.supportsTransactionIsolation, true);
+  const wrapper = Object.create(pool) as typeof pool;
+  wrapper.transaction = (callback) => pool.transaction(callback);
+  assert.equal(wrapper.supportsTransactionIsolation, false);
   await pool.transaction(async (tx) => tx.query("SAME"), { isolationLevel: "repeatable read" });
   assert.deepEqual(destroyed(), []);
   // Applied once, when the connection was opened.

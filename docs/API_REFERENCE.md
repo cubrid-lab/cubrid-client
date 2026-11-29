@@ -150,6 +150,14 @@ db.timezone; // "utc"
 await db.transaction(async (tx) => tx.timezone); // "utc"
 ```
 
+#### `supportsTransactionIsolation`
+
+```ts
+readonly supportsTransactionIsolation: boolean
+```
+
+Adapters can read this capability on `CubridClient` and [`CubridPool`](#cubridpool) to detect support for the `isolationLevel` option of [`transaction()`](#transactiontcallback-options), including when the driver is bundled separately. The getter returns `true` when the instance uses the built-in `transaction()` method and `false` when that method is replaced. A custom connection factory still needs connections that implement `ConnectionLike.setTransactionOptions()` to apply the option.
+
 ### Methods
 
 #### `query<T>(sql, params?)`
@@ -1049,6 +1057,8 @@ not exist on the pool.
 `connection()`, the `tx` of `transaction()` and the handle of
 `beginTransactionScope()` report the zone of the connection they lease; see
 [`TimezoneAware`](#timezoneaware).
+
+`pool.supportsTransactionIsolation` is `true` for the pool's built-in `transaction()` method. It follows the same [capability behavior](#supportstransactionisolation) as the client.
 
 Callers are served in arrival order. A connection released while callers wait goes
 straight to the first of them, so a caller arriving later cannot take it first. A
