@@ -27,6 +27,16 @@ on:
         type: string
         required: false
         default: ""
+    outputs:
+      artifact_name:
+        description: Same-run artifact containing the tested package
+        value: ${{ jobs.package-candidate.outputs.artifact_name }}
+      tarball:
+        description: Exact npm tarball filename
+        value: ${{ jobs.package-candidate.outputs.tarball }}
+      integrity:
+        description: SHA-512 integrity of the exact npm tarball
+        value: ${{ jobs.package-candidate.outputs.integrity }}
 
 permissions:
   contents: read
@@ -51,8 +61,65 @@ jobs:
       checkout_ref: ${{ inputs.checkout_ref || github.sha }}
       full_matrix: true
 
+  package-candidate:
+    name: Pack the reviewed release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact_name: ${{ steps.pack.outputs.artifact_name }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm run api:check
+      - run: node scripts/verify-release-notes.mjs --candidate
+      - name: Pack once and record the immutable candidate
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          # npm publish from a directory normally adds gitHead. A tarball
+          # publish reads that metadata from the packed manifest instead.
+          npm pkg set "gitHead=$commit"
+          packed="$RUNNER_TEMP/release-candidate"
+          mkdir -p "$packed"
+          npm pack --ignore-scripts --pack-destination "$packed"
+          shopt -s nullglob
+          tarballs=("$packed"/*.tgz)
+          test "${#tarballs[@]}" -eq 1
+          tarball=$(basename "${tarballs[0]}")
+          integrity="sha512-$(openssl dgst -sha512 -binary "${tarballs[0]}" | base64 -w0)"
+          {
+            echo "artifact_name=release-candidate-$GITHUB_RUN_ATTEMPT"
+            echo "tarball=$tarball"
+            echo "integrity=$integrity"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "Release candidate: $tarball"
+            echo "Commit: $commit"
+            echo "Integrity: $integrity"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.pack.outputs.artifact_name }}
+          path: ${{ runner.temp }}/release-candidate/${{ steps.pack.outputs.tarball }}
+          if-no-files-found: error
+          retention-days: 30
+
   npm-consumer-smoke:
     name: npm artifact / Node ${{ matrix.node-version }} smoke
+    needs: package-candidate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -69,29 +136,26 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
-      - name: Validate dependencies on release build lane
-        if: matrix.node-version == 22
-        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Verify reviewed TypeScript declarations and curated notes
-        if: matrix.node-version == 22
-        run: |
-          npm run api:check
-          node scripts/verify-release-notes.mjs --candidate
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.package-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/release-candidate
       - name: Test packed npm package in real CJS and ESM consumers
         shell: bash
+        env:
+          TARBALL: ${{ runner.temp }}/release-candidate/${{ needs.package-candidate.outputs.tarball }}
+          INTEGRITY: ${{ needs.package-candidate.outputs.integrity }}
         run: |
           set -euo pipefail
-          npm pack --json > "$RUNNER_TEMP/npm-pack.json"
-          archive=$(node -p "JSON.parse(require('node:fs').readFileSync(process.env.RUNNER_TEMP + '/npm-pack.json', 'utf8'))[0].filename")
-          test -n "$archive"
+          test "sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w0)" = "$INTEGRITY"
           smoke="$RUNNER_TEMP/npm-smoke"
           mkdir -p "$smoke"
           cd "$smoke"
           npm init -y >/dev/null
-          npm install --ignore-scripts --no-audit --no-fund "$GITHUB_WORKSPACE/$archive"
+          npm install --ignore-scripts --no-audit --no-fund "$TARBALL"
           node -e 'const p = require("cubrid-client"); if (typeof p.createClient !== "function" || typeof p.ReadTimeoutError !== "function") process.exit(1);'
           node --input-type=module -e 'import { createClient, ReadTimeoutError } from "cubrid-client"; if (typeof createClient !== "function" || typeof ReadTimeoutError !== "function") process.exit(1);'
       - name: Write verification summary
@@ -100,10 +164,20 @@ jobs:
         run: |
           echo "Node ${{ matrix.node-version }} packed consumer smoke on ${{ inputs.checkout_ref || github.sha }}: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
 
+  cookbook:
+    name: TypeScript Cookbook on the packed release candidate
+    needs: package-candidate
+    uses: cubrid-lab/cubrid-cookbook-typescript/.github/workflows/release-consumer.yml@b9fb9508c6d6ad403bd8251085168ea6348530ed
+    with:
+      cookbook_ref: b9fb9508c6d6ad403bd8251085168ea6348530ed
+      library: cubrid-client
+      artifact_name: ${{ needs.package-candidate.outputs.artifact_name }}
+      integrity: ${{ needs.package-candidate.outputs.integrity }}
+
   release-gate:
     name: All reviewed release checks passed
     if: always()
-    needs: [live-cubrid-matrix, live-cubrid-tls, jdbc-parity, npm-consumer-smoke]
+    needs: [package-candidate, live-cubrid-matrix, live-cubrid-tls, jdbc-parity, npm-consumer-smoke, cookbook]
     runs-on: ubuntu-latest
     steps:
       - name: Reject missing, skipped, failed, or cancelled checks
@@ -112,12 +186,15 @@ jobs:
           LIVE_TLS: ${{ needs.live-cubrid-tls.result }}
           NPM_SMOKE: ${{ needs.npm-consumer-smoke.result }}
           JDBC_PARITY: ${{ needs.jdbc-parity.result }}
+          PACKAGE: ${{ needs.package-candidate.result }}
+          COOKBOOK: ${{ needs.cookbook.result }}
         shell: bash
         run: |
           set -euo pipefail
-          printf 'Live database matrix: %s\nLive TLS: %s\nJDBC parity: %s\nPacked npm consumers: %s\n' \
-            "$LIVE_MATRIX" "$LIVE_TLS" "$JDBC_PARITY" "$NPM_SMOKE"
-          if [[ "$LIVE_MATRIX" != success || "$LIVE_TLS" != success || "$JDBC_PARITY" != success || "$NPM_SMOKE" != success ]]; then
+          printf 'Live database matrix: %s\nLive TLS: %s\nJDBC parity: %s\nPackage candidate: %s\nPacked npm consumers: %s\nTypeScript Cookbook: %s\n' \
+            "$LIVE_MATRIX" "$LIVE_TLS" "$JDBC_PARITY" "$PACKAGE" "$NPM_SMOKE" "$COOKBOOK" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$LIVE_MATRIX" != success || "$LIVE_TLS" != success || "$JDBC_PARITY" != success || \
+                "$PACKAGE" != success || "$NPM_SMOKE" != success || "$COOKBOOK" != success ]]; then
             echo "::error::Required release validation was absent, skipped, failed or cancelled."
             exit 1
           fi
