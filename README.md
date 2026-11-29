@@ -114,7 +114,7 @@ await db.close();
 See [CUBRID-to-JavaScript type behavior](docs/TYPES.md) for the current
 result and input mapping, including `BIGINT` as `bigint`, decimal `NUMERIC`
 as `string`, SET/MULTISET/SEQUENCE collections as arrays, and values
-that cannot be decoded. The [roadmap](ROADMAP.md) tracks work that has **not** been released.
+that cannot be decoded. The [roadmap](ROADMAP.md) records current release status and proposed changes.
 
 ## Server Version
 
@@ -624,6 +624,8 @@ try {
 ### `createClient(options): CubridClient`
 
 Creates a client instance. Connection is established lazily on first query.
+Use [`parseConnectionString()`](docs/API_REFERENCE.md#parseconnectionstring) to
+pass a URL such as `cubrid://dba@[::1]/demodb`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|

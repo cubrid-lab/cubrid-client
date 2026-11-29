@@ -7,6 +7,7 @@ Complete reference for every public export of `cubrid-client`.
 ## Table of Contents
 
 - [createClient()](#createclient)
+- [parseConnectionString()](#parseconnectionstring)
 - [CubridClient](#cubridclient)
 - [createPool()](#createpool)
 - [CubridPool](#cubridpool)
@@ -107,6 +108,19 @@ await db.close();
 
 ---
 
+## parseConnectionString()
+
+`parseConnectionString(url: string): ConnectionConfig` parses a `cubrid://` URL
+into `host`, `port`, `database`, `user` and `password`. Surround an IPv6 address
+with brackets in the URL. The returned `host` is the bare address, and the port
+defaults to `33000` if omitted.
+
+```ts
+import { createClient, parseConnectionString } from "cubrid-client";
+
+const db = createClient(parseConnectionString("cubrid://dba@[::1]/demodb"));
+```
+
 ## CubridClient
 
 The main client class. Manages a shared connection for non-transactional queries and creates isolated connections for transactions.
@@ -135,6 +149,14 @@ const db = createClient({ host: "localhost", database: "demodb", user: "dba", ti
 db.timezone; // "utc"
 await db.transaction(async (tx) => tx.timezone); // "utc"
 ```
+
+#### `supportsTransactionIsolation`
+
+```ts
+readonly supportsTransactionIsolation: boolean
+```
+
+Adapters can read this capability on `CubridClient` and [`CubridPool`](#cubridpool) to detect support for the `isolationLevel` option of [`transaction()`](#transactiontcallback-options), including when the driver is bundled separately. The getter returns `true` when the instance uses the built-in `transaction()` method and `false` when that method is replaced. A custom connection factory still needs connections that implement `ConnectionLike.setTransactionOptions()` to apply the option.
 
 ### Methods
 
@@ -1035,6 +1057,8 @@ not exist on the pool.
 `connection()`, the `tx` of `transaction()` and the handle of
 `beginTransactionScope()` report the zone of the connection they lease; see
 [`TimezoneAware`](#timezoneaware).
+
+`pool.supportsTransactionIsolation` is `true` for the pool's built-in `transaction()` method. It follows the same [capability behavior](#supportstransactionisolation) as the client.
 
 Callers are served in arrival order. A connection released while callers wait goes
 straight to the first of them, so a caller arriving later cannot take it first. A

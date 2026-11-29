@@ -1293,6 +1293,8 @@ declare class CubridClient implements Queryable, ResultQueryable, Executable, Pr
      * not, so a transaction reports its own. See `TimezoneAware`.
      */
     get timezone(): "local" | "utc";
+    /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
+    get supportsTransactionIsolation(): boolean;
     /**
      * Run a statement and return its rows. See {@link QueryOptions} for `signal`
      * and a per-statement `readTimeout`. With `rowMode: "array"` each row is an
@@ -1605,6 +1607,8 @@ declare class CubridPool implements Queryable, ResultQueryable, Executable, Prep
      * not, so a pool connection or transaction reports its own. See `TimezoneAware`.
      */
     get timezone(): "local" | "utc";
+    /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
+    get supportsTransactionIsolation(): boolean;
     /**
      * Run a statement on a leased connection and return its rows. See
      * {@link QueryOptions}, and {@link ArrayRowOptions} for `rowMode: "array"`.
