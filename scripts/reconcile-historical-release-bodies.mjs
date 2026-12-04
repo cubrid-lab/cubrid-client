@@ -13,6 +13,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   writeSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -114,14 +115,19 @@ export function saveBackup(release, tag, directory) {
   mkdirSync(directory, { recursive: true });
   const path = join(directory, tag + "-" + release.id + "-original.json");
   const text = JSON.stringify(release, null, 2) + "\n";
-  const fd = openSync(path, "wx");
+  // Write and read back through the same exclusively created descriptor, so the
+  // check covers the file that was written rather than whatever is at the path.
+  const fd = openSync(path, "wx+");
+  let written;
   try {
     writeSync(fd, text);
     fsyncSync(fd);
+    const buffer = Buffer.alloc(Buffer.byteLength(text) + 1);
+    written = buffer.toString("utf8", 0, readSync(fd, buffer, 0, buffer.length, 0));
   } finally {
     closeSync(fd);
   }
-  if (JSON.stringify(JSON.parse(readFileSync(path, "utf8"))) !== JSON.stringify(release)) {
+  if (JSON.stringify(JSON.parse(written)) !== JSON.stringify(release)) {
     throw new Error(tag + ": written backup did not round-trip");
   }
   return path;
