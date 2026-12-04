@@ -12,15 +12,15 @@ Nothing in this audit changed a GitHub Release, a tag or an npm artifact.
 
 ## Summary
 
-| Version | Artifact check | Body = source before this change | Factual check | Source correction here | Public body sync needed |
+| Version | Artifact check | Body = source before this change | Factual check | Source correction here | Public body sync |
 | --- | --- | --- | --- | --- | --- |
-| v0.1.0 | Pass | Yes | Pass (two bullets without a commit link) | None | No |
+| v0.1.0 | Pass | Yes | Pass (two bullets without a commit link) | None | Synced 2026-12-04 (#348) |
 | v0.2.0 | Pass (no Release page by design) | n/a | Pass | None | n/a |
-| v1.0.0 | Pass | Yes | Pass | None | No |
-| v1.1.0 | **Exception**: npm `gitHead` is the parent of the tag commit | Yes | Pass | None | No |
-| v1.2.0 | Pass (npm published 11.5 h after the Release, explained) | Yes | User-facing PRs and the only external contributor omitted | Three entries added | **Yes** |
-| v1.3.0 | Pass | Yes | Pass | None | No |
-| v1.4.0 | Pass | Yes | Pass; four Bug Fixes entries repeat Upgrade notes | Four entries merged into one | **Yes** |
+| v1.0.0 | Pass | Yes | Pass | None | Not needed (already equal) |
+| v1.1.0 | **Exception**: npm `gitHead` is the parent of the tag commit | Yes | Pass | None | Synced 2026-12-04 (#348) |
+| v1.2.0 | Pass (npm published 11.5 h after the Release, explained) | Yes | User-facing PRs and the only external contributor omitted | Three entries added | Synced 2026-12-04 (#348) |
+| v1.3.0 | Pass | Yes | Pass | None | Not needed (already equal) |
+| v1.4.0 | Pass | Yes | Pass; four Bug Fixes entries repeat Upgrade notes | Four entries merged into one | Synced 2026-12-04 (#348) |
 
 ## 1. Published artifacts
 
@@ -50,7 +50,7 @@ Release metadata from `gh api repos/cubrid-lab/cubrid-client/releases`; npm meta
 
 Each body was fetched with `gh api repos/cubrid-lab/cubrid-client/releases/tags/<tag> --jq .body` and compared with `docs/releases/<tag>.md` at `fa2d582` after trimming trailing whitespace. All six were equal (sizes 1,170 / 1,232 / 1,235 / 2,679 / 4,198 / 8,239 bytes for v0.1.0 to v1.4.0).
 
-After this change, the v1.2.0 and v1.4.0 sources **differ** from their public bodies until a body-only sync is separately approved (see [Proposed body-only sync](#proposed-body-only-sync)).
+After this change, the v1.2.0 and v1.4.0 sources differed from their public bodies until the body-only sync recorded in [Body-only sync status](#body-only-sync-status).
 
 ## 3. Facts and editorial quality
 
@@ -142,14 +142,18 @@ Kept on purpose: the Node runtime note, the literal-parameter and credential war
 | v1.2.0 Bug Fixes | (none) | `Serialize concurrent requests on one connection, and clear a failed cached connection attempt so the next call retries (#56, 6f009cc) by @yeongseon` |
 | v1.4.0 Bug Fixes | four entries: `Refuse credentials ...` (#261); `Decide commit or rollback ...` (#265); `Wait for running transaction() callbacks ...` (#267, #269); `Never report a stale or guessed lastInsertId` (#271) | one entry: `Fix the credential truncation, transaction() commit/rollback, close() and lastInsertId defects whose behaviour changes are listed under Upgrade notes (#261, #265, #267, #269, #271) by @yeongseon` |
 
-## Proposed body-only sync
+## Body-only sync status
 
-After this change is reviewed and merged, the v1.2.0 and v1.4.0 Release bodies differ from their sources. Each needs its own **separately approved** body-only update; merging this change does not authorize it. For each tag:
+**Completed 2026-12-04.** After the source curation in [#345](https://github.com/cubrid-lab/cubrid-client/pull/345) and [#346](https://github.com/cubrid-lab/cubrid-client/pull/346), six public bodies differed from their sources. They were synced with the guarded script added in [#348](https://github.com/cubrid-lab/cubrid-client/pull/348) (`scripts/reconcile-historical-release-bodies.mjs`, [procedure](HISTORICAL_RELEASE_BODY_REPAIRS.md)), body only:
 
-1. **Backup**: `gh api repos/cubrid-lab/cubrid-client/releases/tags/<tag> > <tag>.before.json`; record `id`, `name`, `tag_name`, `draft`, `prerelease`, `published_at`, `target_commitish`, the asset count and the body SHA-256.
-2. **Concurrency check**: immediately before editing, re-fetch and confirm the body still equals the backup (no edit since); stop if it changed.
-3. **Body-only edit**: `gh release edit <tag> --title "cubrid-client <tag>" --notes-file docs/releases/<tag>.md`, as in [RELEASE_PROCESS.md](RELEASE_PROCESS.md#github-release-note-formatting). `--title` only restates the existing title; do not pass `--tag`, `--target`, `--draft`, `--prerelease` or `--latest`, and do not touch npm.
-4. **Readback**: re-fetch; the body must equal the merged source (ignoring the trailing newline), and every field recorded in step 1 except the body must be unchanged.
+| Version | Result |
+| --- | --- |
+| v0.1.0, v1.1.0, v1.2.0, v1.4.0, v1.5.0, v1.6.0 | Body synced to `docs/releases/<tag>.md` on 2026-12-04 (the Release `updated_at` is 2026-12-04T08:57Z for each) |
+| v1.0.0, v1.3.0 | Already equal; not edited |
+
+Verified afterwards with `gh api repos/cubrid-lab/cubrid-client/releases/tags/<tag> --jq .body`: all eight published Release bodies (v0.1.0, v1.0.0, v1.1.0, v1.2.0, v1.3.0, v1.4.0, v1.5.0, v1.6.0) equal their `docs/releases/<tag>.md` source after trimming the trailing newline. Tags, titles, publication dates, draft/prerelease flags and npm packages were not changed.
+
+The earlier proposal (backup, concurrency check, body-only edit, readback) is superseded by that script and procedure; any future body-only sync follows [HISTORICAL_RELEASE_BODY_REPAIRS.md](HISTORICAL_RELEASE_BODY_REPAIRS.md).
 
 ## Reproduce
 
