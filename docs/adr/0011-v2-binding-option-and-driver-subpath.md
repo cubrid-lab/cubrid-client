@@ -23,7 +23,10 @@
 >   (merged 2026-11-19, first released in 1.5.0): `StreamOptions.binding` and
 >   `stream()` on the `tx` of `transaction()` and on `TransactionScope`.
 > - Plain `Uint8Array` parameters shipped in 1.6.0 ([release notes](../releases/v1.6.0.md)).
-> - The last fact under Context is out of date. drizzle-cubrid `main` at
+> - The last fact under Context is out of date. drizzle-cubrid is not the only
+>   downstream in the organization:
+>   [CONSUMER_INVENTORY.md](../CONSUMER_INVENTORY.md#consumers) also records
+>   `cubrid-benchmark/typescript`. drizzle-cubrid `main` at
 >   [`8e1f8c2`](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/) declares the peer `cubrid-client >=1.4.0 <2.0.0` and
 >   reaches the driver through `query()`, `queryPrepared()`, `execute()`,
 >   `executePrepared()`, `stream()` and `transaction(callback, options)`

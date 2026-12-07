@@ -41,15 +41,21 @@ until every step is done:
    For each npm hit, `npm view <name> dependencies peerDependencies` shows
    whether it depends on cubrid-client.
 2. Pin each consumer to an exact commit: the default branch head, or for an
-   npm release the `gitHead` from `npm view <name>@<version> gitHead`. Update
+   npm release the `gitHead` from `npm view <name>@<version> gitHead`. If it is
+   empty (as for drizzle-cubrid 0.3.x), use the source commit in the release's
+   npm provenance attestation (`npm view <name>@<version> dist.attestations.url`)
+   or the commit of its release tag. Update
    the base URLs and every line link in its section to that commit, and recheck
    that each linked line still shows the use described.
 3. Update the snapshot line at the top with the date, the cubrid-client `main`
    commit and the npm `latest` version.
 4. If a consumer's 1.x usage changed, update its file in
    [`tests/consumer-fixtures/`](../tests/consumer-fixtures/), then run
-   `npm run typecheck` and `npm run types:packed`.
-5. Keep consumers that could not be found or pinned under
+   `npm run typecheck`, `npm run build` and `npm run types:packed`.
+5. Give a newly found consumer that can be pinned its own section under
+   [Consumers](#consumers) and its own file in `tests/consumer-fixtures/`, then
+   run the commands in step 4.
+6. Keep consumers that could not be found or pinned under
    [Limitations](#limitations). Do not drop them silently.
 
 ## Consumers
@@ -167,8 +173,8 @@ These belong to the runtime contract in #300 item 3, against a real broker.
 
 drizzle-cubrid runs its own live matrix in CI and documents it in
 [COMPATIBILITY.md: What is verified, and what is not](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/docs/COMPATIBILITY.md#what-is-verified-and-what-is-not).
-On 2026-12-07 its latest push CI on `main`
-([run 47771918377](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377), commit `8e1f8c2`, package
+As read on 2026-12-07, the push CI of `8e1f8c2`
+([run 47771918377](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377), package
 version 0.3.2) recorded these results. The image is
 `cubrid/cubrid:11.4@sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604`.
 
