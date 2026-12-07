@@ -11,6 +11,7 @@ import {
   CasReplyError,
   ConnectionLostError,
   ExecuteManyError,
+  isLostCommitRequest,
   isLostServerRequest,
   isServerTransactionAbort,
   StreamBusyError,
@@ -2015,13 +2016,13 @@ export class NativeCubridAdapter implements DriverAdapter {
   }
 
   /**
-   * -199 answering a request that commits, COMMIT or a statement sent with the
-   * autocommit flag: cub_server may have committed it before the CAS lost the
-   * reply (#362). It ends like a lost reply would: the session is dropped and
-   * counted as an unknown outcome, which every later report of it reads.
+   * -199 or -111 answering a request that commits, COMMIT or a statement sent
+   * with the autocommit flag: cub_server may have committed it before the CAS
+   * lost the reply (#362, #365). It ends like a lost reply would: the session is
+   * dropped and counted as an unknown outcome, which every later report of it reads.
    */
   private async dropSessionIfCommitLost(cas: CASConnection, error: unknown): Promise<void> {
-    if (isLostServerRequest(error) && cas.isConnected) {
+    if (isLostCommitRequest(error) && cas.isConnected) {
       await cas.discardSession(true);
     }
   }

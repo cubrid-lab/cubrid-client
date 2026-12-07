@@ -1121,10 +1121,10 @@ declare class NativeCubridAdapter implements DriverAdapter {
     /** Retain a failed first statement's session so reconnection cannot hide it. */
     private bindSessionLostByFirstStatement;
     /**
-     * -199 answering a request that commits, COMMIT or a statement sent with the
-     * autocommit flag: cub_server may have committed it before the CAS lost the
-     * reply (#362). It ends like a lost reply would: the session is dropped and
-     * counted as an unknown outcome, which every later report of it reads.
+     * -199 or -111 answering a request that commits, COMMIT or a statement sent
+     * with the autocommit flag: cub_server may have committed it before the CAS
+     * lost the reply (#362, #365). It ends like a lost reply would: the session is
+     * dropped and counted as an unknown outcome, which every later report of it reads.
      */
     private dropSessionIfCommitLost;
     /**
@@ -1823,8 +1823,8 @@ declare class CubridTransaction implements ArrayRowQueryable, ResultTransactionC
  * - `authentication`: the broker refused the user or password.
  * - `connection-lost`: the connection went away, or the server process died or
  *   restarted and took the transaction with it. Without a `code`, the outcome of
- *   a request in flight is unknown. With `-111` or `-224` the CAS replied with a
- *   database server error, so the request is not in doubt. With `-199` the CAS
+ *   a request in flight is unknown. With `-224` the CAS replied with a database
+ *   server error, so the request is not in doubt. With `-199` or `-111` the CAS
  *   lost the server during the request: only a COMMIT, or an autocommit
  *   statement's own commit, is in doubt; see `outcomeUnknown`.
  * - `read-timeout`: the client gave up waiting, see `ReadTimeoutError`.

@@ -76,6 +76,9 @@ included, with `-224` and kept the socket, and outside a transaction it reconnec
 to the database server on its own. On 11.2.9 (#362) the first statement of the open
 transaction after the restart got `-199` and the following `COMMIT` `-224`, or
 `-111` when `COMMIT` was the first request. Either way the transaction is gone.
+An autocommit `INSERT` sent 0 or 50 ms into the restart got `-111` on 11.2.9 and
+11.4.6, and its row was committed (#365): on the first request whose reply it lost, the
+CAS raises `-111` over `-199`, whether or not `cub_server` ran it.
 
 An autocommit SELECT closed before its last row therefore stays in a transaction:
 it keeps its table lock and its CAS, and a second session's `ALTER TABLE` waits,

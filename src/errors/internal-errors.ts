@@ -17,7 +17,9 @@ const SERVER_ERROR_KINDS: ReadonlyMap<number, CubridErrorKind> = new Map([
   [-72, "deadlock"], // ER_LK_UNILATERALLY_ABORTED: the whole transaction was rolled back.
   [-74, "lock-timeout"], // ER_LK_OBJECT_TIMEOUT_CLASS_MSG: waiting on a table lock.
   [-75, "lock-timeout"], // ER_LK_OBJECT_TIMEOUT_CLASSOF_MSG: waiting on a row lock.
-  [-111, "connection-lost"], // ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED: cub_server died.
+  // ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED: the CAS lost cub_server during its
+  // request, as with -199 (#365); see isLostCommitRequest().
+  [-111, "connection-lost"],
   [-165, "authentication"], // ER_AU_INVALID_USER
   [-171, "authentication"], // ER_AU_INVALID_PASSWORD
   // ER_NET_SERVER_CRASHED: the CAS lost cub_server during its request. Reported by
@@ -95,6 +97,28 @@ export function isLostServerRequest(error: unknown): error is CasReplyError {
     error instanceof CasReplyError &&
     error.origin === "server" &&
     error.code === LOST_SERVER_REQUEST
+  );
+}
+
+/**
+ * ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED. The CAS's client library raises it on
+ * the same failed request as -199: set_server_error() sets -199, then, on the
+ * first failure since it connected, boot_server_die_or_changed() calls
+ * tran_abort_only_client(true), which sets -111 over it (network_cl.c, boot_cl.c). A live 11.2 and 11.4 CAS answered an
+ * INSERT sent with the autocommit flag with -111 during `cubrid server restart`,
+ * and the row was committed (#365).
+ */
+const SERVER_DOWN_ABORTED = -111;
+
+/**
+ * -199 or -111: the CAS lost cub_server during its request, which may have been
+ * committed if it could commit. Only -199 ends an open transaction like -72.
+ */
+export function isLostCommitRequest(error: unknown): error is CasReplyError {
+  return (
+    error instanceof CasReplyError &&
+    error.origin === "server" &&
+    (error.code === LOST_SERVER_REQUEST || error.code === SERVER_DOWN_ABORTED)
   );
 }
 
