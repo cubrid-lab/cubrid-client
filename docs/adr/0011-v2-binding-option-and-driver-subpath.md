@@ -1,11 +1,46 @@
 # ADR 0011: Choose binding with one option and move the driver SPI to its own entry point in 2.0
 
-- **Status:** Proposed (2.0 planning). One 1.x change is implemented ahead of acceptance; see the note below
-- **Date:** 2026-11-12
+- **Status:** Rejected in part (maintainer decision, 2026-12-07): decision 1 (removing the `*Prepared` methods), decision 5 (moving the driver SPI to `cubrid-client/driver`) and the deprecation and removal steps of decision 6 are not adopted, and there is no 2.0 now. Decision 4 shipped in 1.5.0 and is unaffected. See [Maintainer decision (2026-12-07)](#maintainer-decision-2026-12-07)
+- **Date:** 2026-11-12 (proposed); 2026-12-07 (maintainer decision)
 - **Decision scope:** how a statement chooses between SQL literals and server-side typed binds, how prepared streaming is offered, which entry point exports the driver service provider interface (`ConnectionLike` and the types around it), and the deprecation and SemVer plan that gets 1.x users there
 - **Issue:** [#249](https://github.com/cubrid-lab/cubrid-client/issues/249)
 - **Design:** [v2 API design](../design/v2-api.md) (inventory, value behavior matrix, migration matrix) and the compile-tested type mock in [`tests/v2-api-mock/`](../../tests/v2-api-mock/)
 - **Prerequisites:** [ADR 0001](0001-release-governance.md) (SemVer), [API stability](../API_STABILITY.md) ([#98](https://github.com/cubrid-lab/cubrid-client/issues/98), [#132](https://github.com/cubrid-lab/cubrid-client/issues/132)), [ADR 0008](0008-pool-reuse-invariant.md) (pool reuse), [ADR 0010](0010-utc-temporal-default-in-2-0.md) (the other 2.0 default change)
+
+## Maintainer decision (2026-12-07)
+
+The maintainer decided on 2026-12-07, accepting the review recommendation
+recorded in [#302](https://github.com/cubrid-lab/cubrid-client/issues/302):
+
+- **No 2.0 now.** No major release is planned at this time.
+- **The `*Prepared` methods stay.** `queryPrepared()`, `queryResultPrepared()`
+  and `executePrepared()` are not removed. drizzle-cubrid defaults to prepared
+  binding through them and throws for a client without `queryPrepared()` (see
+  the note of 2026-12-07 below), so removing them would break it at run time.
+  Decision 1 is not adopted.
+- **The driver SPI does not move.** No `cubrid-client/driver` subpath is added,
+  and `ConnectionLike` and the types around it stay exported from the root entry
+  point. Decision 5 is not adopted.
+- **No deprecation or removal steps.** The parts of decision 6 that mark the
+  `*Prepared` methods and the root SPI exports `@deprecated` and remove them in
+  2.0.0, and the subpath in the bridge MINOR, are not adopted.
+- **A future major is limited to real default changes,** such as reading
+  temporal values as UTC ([ADR 0010](0010-utc-temporal-default-in-2-0.md)). Each
+  such change needs its own ADR. This record no longer decides any 2.0 default,
+  including the binding default of decision 3.
+- **[#303](https://github.com/cubrid-lab/cubrid-client/issues/303) is folded
+  into [#302](https://github.com/cubrid-lab/cubrid-client/issues/302).**
+
+Unchanged by this decision: decision 4 (prepared streaming through
+`stream(sql, params, { binding: "prepared" })`) shipped in 1.5.0. Not decided
+here and left open: whether a future major refuses `undefined` parameters
+(decision 2), the Node.js floor ([ADR 0006](0006-node-18-support-through-1x.md)),
+and whether `binding` is added to other 1.x statement methods.
+
+The sections below are the proposal of 2026-11-12 with its later fact notes,
+kept unchanged for traceability. Where they describe the `*Prepared` removal, the
+`cubrid-client/driver` entry point or the deprecation plan, this decision
+overrides them.
 
 > **Note (2026-11-20):** #307 implements decision 4 for `stream()` alone in 1.x,
 > pending acceptance of this record: `StreamOptions.binding`, default
@@ -199,9 +234,13 @@ Verified facts this decision relies on:
       record stays Proposed until a maintainer accepts it.
 - [ ] The packed package resolves `cubrid-client/driver` for ESM, CJS, and
       TypeScript with `moduleResolution` `node16`, `bundler` and `node10`, and
-      `instanceof` holds across entry points.
-- [ ] drizzle-cubrid's tests pass against the 2.0 release candidate.
-- [ ] Explicit maintainer acceptance in a reviewed PR.
+      `instanceof` holds across entry points. No longer applies: the subpath is
+      not added (maintainer decision, 2026-12-07).
+- [ ] drizzle-cubrid's tests pass against the 2.0 release candidate. No longer
+      applies to this record: no 2.0 is planned and the `*Prepared` methods stay.
+- [ ] Explicit maintainer acceptance in a reviewed PR. Not given: decisions 1
+      and 5 and the deprecation and removal steps of decision 6 were not adopted
+      on 2026-12-07 (see [Maintainer decision](#maintainer-decision-2026-12-07)).
 
 ## References
 

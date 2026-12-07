@@ -195,16 +195,17 @@ required property, wrapped abort reasons or a richer outcome than a boolean are 
 to a 2.0 decision. The mapping from each failure to its value is public behavior;
 see [Unknown outcomes](API_REFERENCE.md#unknown-outcomes).
 
-### Binding methods and the driver interface in 2.0
+### Binding methods and the driver interface
 
 The `*Prepared` methods, the capability interfaces such as `PreparedQueryable`,
 and the driver interface (`ConnectionLike` and the types around it) exported from
-the root are unchanged for every 1.x release. A 2.0 plan replaces the method
-variants with one `binding: "literal" | "prepared"` option and moves the driver
-interface to a `cubrid-client/driver` entry point, after additive 1.x MINOR
-releases that let callers migrate first. It is proposed in
-[ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md), with the
-migration matrix and release plan in the [v2 API design](design/v2-api.md).
+the root are unchanged for every 1.x release. A plan to replace the method
+variants with one `binding: "literal" | "prepared"` option in 2.0 and to move the
+driver interface to a `cubrid-client/driver` entry point was not adopted: on
+2026-12-07 the maintainer decided that the `*Prepared` methods are not removed,
+the driver interface does not move, and no 2.0 is planned now. A future major is
+limited to real default changes, each with its own ADR. See
+[ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07).
 
 ### Array rows
 

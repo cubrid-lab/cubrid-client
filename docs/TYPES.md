@@ -706,9 +706,12 @@ How the result differs from the literal path for the same statement:
 An NCHAR column accepts text on neither path. Multi-statement strings run every
 statement on both paths, and the markers of all the statements count together.
 
-A 2.0 proposal replaces these method names with a `binding` option on the
-existing methods and refuses `undefined` on both paths; see
-[the v2 API design](design/v2-api.md#value-behavior-by-binding). Nothing changes in 1.x.
+A 2.0 proposal to replace these method names with a `binding` option was not
+adopted: the `*Prepared` methods stay
+([ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07)).
+Whether a future major refuses `undefined` on both paths, as
+[the v2 API design](design/v2-api.md#value-behavior-by-binding) proposes, is not
+decided. Nothing changes in 1.x.
 
 `executeMany()` binds every parameter set with these same rules, and refuses the
 whole call, before anything is sent, when one value of any set is refused. Every

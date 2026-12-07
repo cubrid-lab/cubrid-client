@@ -3,7 +3,7 @@
 > **Snapshot:** 2026-11-23. cubrid-client `main` at `5376037`; npm `latest` is
 > 1.6.0. Tracks [#300](https://github.com/cubrid-lab/cubrid-client/issues/300).
 > This is evidence for the v2 review in [ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md)
-> (still **Proposed**) and [V2_INTERFACE_REVIEW.md](V2_INTERFACE_REVIEW.md). It
+> (on 2026-12-07, its `*Prepared` removal and `/driver` move were not adopted) and [V2_INTERFACE_REVIEW.md](V2_INTERFACE_REVIEW.md). It
 > records what consumers use of **1.x**. It does not evaluate the v2 proposal, and
 > a passing compile fixture does not show runtime compatibility.
 
@@ -195,11 +195,12 @@ generated IDs under concurrent inserts, temporal, collection and binary values)
 to individual tests. Any v2 driver is also untested, because none exists. All
 results above are 1.x evidence only.
 
-## Not covered here (blocked on ADR 0011)
+## Not covered here
 
-- Compiling these fixtures against the proposed 2.0 mock (`tests/v2-api-mock/`)
-  and recording which break: the mock is a proposal until ADR 0011 is decided.
-- Runtime verification against a real broker of the proposed SPI and binding
-  path, and ESM/CJS packed-package smoke for `cubrid-client/driver`: both need
-  the implementation.
-- The compatibility matrix of proposed behavior (#300 item 5).
+On 2026-12-07 the maintainer decided that the `*Prepared` methods stay, the driver
+SPI does not move and no 2.0 is planned now
+([ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07)).
+The v2 checks once listed here (compiling these fixtures against the 2.0 mock in
+`tests/v2-api-mock/`, runtime verification of the proposed SPI, ESM/CJS smoke for
+`cubrid-client/driver`, and a matrix of proposed behavior for #300 item 5) no
+longer have a planned interface to test.
