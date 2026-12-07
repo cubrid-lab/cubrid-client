@@ -126,10 +126,14 @@ retained and no Release is created for it.
    dependencies, including dev dependencies**, even though they are not
    installed by package users. It runs before the tag exists, so a failure
    leaves no tag or GitHub Release. A re-run audits the same release commit's
-   lockfile, so a lockfile fix merged later does not reach it; a maintainer
-   must then decide how to proceed. It is skipped when the release already exists (`recovery_tag` or a
-   re-run) or the version is already on npm, so those paths publish without
-   this second audit. The environment then
+   lockfile, so a lockfile fix merged later does not reach it, and Release
+   Please does not propose the next version while this one is unpublished.
+   Unless the advisory is withdrawn or revised, a maintainer has to decide
+   how to proceed. This second audit is skipped when the release already
+   exists (`recovery_tag` or a re-run) or the version is already on npm.
+   Those paths still run the preflight and validation audits against the
+   release commit's lockfile, so the same advisory blocks recovery as well.
+   The environment then
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
    version/changelog PR generator**, while the publication job independently
