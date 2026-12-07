@@ -1,14 +1,14 @@
 # Roadmap
 
-Updated 2026-11-29. This roadmap covers the TypeScript/Node.js
+Updated 2026-12-07. This roadmap covers the TypeScript/Node.js
 `cubrid-client` package.
 
 ## Current release
 
 The [npm package page](https://www.npmjs.com/package/cubrid-client) is the
 source of truth for the published version: its `latest` tag is the current
-release (`npm view cubrid-client version`). When this roadmap was updated on
-2026-11-29, `latest` was 1.6.0. The [GitHub releases](https://github.com/cubrid-lab/cubrid-client/releases)
+release (`npm view cubrid-client version`). On 2026-12-07 `latest` was 1.7.0;
+this dated snapshot is not updated with each release. The [GitHub releases](https://github.com/cubrid-lab/cubrid-client/releases)
 and the [release notes](docs/releases/README.md) describe each version. See the
 [changelog](CHANGELOG.md) for shipped changes and the
 [support matrix](docs/SUPPORT_MATRIX.md) for live CUBRID evidence and its scope.
@@ -37,21 +37,70 @@ ADR. A possible Node.js minimum increase is not decided. The
 [1.x compatibility policy](#compatibility-and-release-policy) for the current
 contract.
 
-## Correctness and evidence before broad feature expansion
+## Current open 1.x work
 
-| Work | Tracking |
+Each open item has an owning issue. This roadmap records its remaining scope
+on 2026-12-07; the issue is authoritative and keeps its own acceptance criteria.
+
+| Remaining scope | Owner |
 | --- | --- |
-| Required live CUBRID version matrix and accurate support claims | [#95](https://github.com/cubrid-lab/cubrid-client/issues/95), [support matrix](docs/SUPPORT_MATRIX.md) |
-| Independently reviewed protocol bytes, literal type IDs, malformed frame cases | [#117](https://github.com/cubrid-lab/cubrid-client/issues/117) |
-| Native-versus-legacy result behavior parity | [#118](https://github.com/cubrid-lab/cubrid-client/issues/118) |
-| Production-readiness gate and postmortem controls | [#120](https://github.com/cubrid-lab/cubrid-client/issues/120), [#119](https://github.com/cubrid-lab/cubrid-client/issues/119) |
+| Maintainer decision on the proposed `npm deprecate` warnings for affected older releases and, if approved, verification of that metadata. The version audit and the [advisory](docs/advisories/literal-parameters-1.4.0.md) are complete; nothing has been deprecated. | [#290](https://github.com/cubrid-lab/cubrid-client/issues/290) |
+| Adopt the corrected [TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript) baseline in `release-validation.yml` after the corrected Cookbook change is merged and verification recorded ([Cookbook #1](https://github.com/cubrid-lab/cubrid-cookbook-typescript/issues/1)). The drizzle-cubrid scenario map and its untested cells are done ([#360](https://github.com/cubrid-lab/cubrid-client/pull/360)). | [#305](https://github.com/cubrid-lab/cubrid-client/issues/305) |
+| Classify CUBRID error `-199` ("Server no longer responding", seen on 11.2 after a server restart) as a lost connection, after reproducing it with a driver-level live test. | [#362](https://github.com/cubrid-lab/cubrid-client/issues/362) |
+
+Recently completed: the runtime behavior downstream consumers rely on is mapped
+to live tests in [docs/CONSUMER_INVENTORY.md](docs/CONSUMER_INVENTORY.md#runtime-behavior-the-fixtures-cannot-check)
+([#300](https://github.com/cubrid-lab/cubrid-client/issues/300), closed by
+[#360](https://github.com/cubrid-lab/cubrid-client/pull/360)), and migration from
+drizzle-cubrid's legacy manual transaction fallback is verified in the
+[interface review](docs/V2_INTERFACE_REVIEW.md#drizzle-transaction-migration-baseline-304)
+([#304](https://github.com/cubrid-lab/cubrid-client/issues/304), closed by
+[#361](https://github.com/cubrid-lab/cubrid-client/pull/361)).
+
+## Requirements for every release
+
+These are not open work items. Each 1.x release must pass them again, through
+the automated gate described in the [release criteria](docs/RELEASE_CRITERIA.md):
+the live CUBRID 10.2, 11.0, 11.2 and 11.4 matrix, the SSL=ON broker checks, the
+independent wire oracles, the official CUBRID JDBC comparison, the public API
+check, the packed CJS/ESM consumer on every supported Node line, the dependency
+audit and the TypeScript Cookbook consumer run. A release that does not pass
+them is not published.
+
+The npm artifact check (release criterion 10) is post-publication verification:
+after `npm publish`, `publish.yml` compares the version, integrity and `gitHead`
+on npm with the tested package. A failure there does not block or undo that
+publication.
+
+Safety fixes can be merged after review and CI even when wider live coverage is
+missing; merging is **not release approval**. Record which acceptance criteria
+were verified and which remain untested.
+
+## Completed correctness and evidence work
+
+These issues are closed. Their results are now release requirements (above) or
+documented behavior, not tasks to repeat. A closed issue is not a broad
+production-readiness claim; the [support matrix](docs/SUPPORT_MATRIX.md)
+states what each result covers.
+
+| Work | Result |
+| --- | --- |
+| Live CUBRID version matrix and SSL=ON broker lanes that fail instead of skipping | [#95](https://github.com/cubrid-lab/cubrid-client/issues/95): release criteria 1 and 7 |
+| Independent CAS wire fixtures, literal type IDs and malformed frames | [#117](https://github.com/cubrid-lab/cubrid-client/issues/117) ([#147](https://github.com/cubrid-lab/cubrid-client/pull/147)): release criterion 2, [protocol oracles](docs/PROTOCOL_ORACLES.md) |
+| Value, row count, error and transaction comparison with the official CUBRID JDBC driver on the same server | [#118](https://github.com/cubrid-lab/cubrid-client/issues/118) ([#239](https://github.com/cubrid-lab/cubrid-client/pull/239)): release criterion 4, [JDBC comparison](docs/LEGACY_PARITY.md#official-jdbc-comparison) |
+| Release gate and production-readiness criteria; v1.0.0 regression postmortem | [#120](https://github.com/cubrid-lab/cubrid-client/issues/120) ([#240](https://github.com/cubrid-lab/cubrid-client/pull/240)), [#119](https://github.com/cubrid-lab/cubrid-client/issues/119): [release criteria](docs/RELEASE_CRITERIA.md), [regression review](docs/RELEASE_REGRESSION_REVIEW.md) |
 | Collection and JSON values, date/timezone stability | [#82](https://github.com/cubrid-lab/cubrid-client/issues/82), [#111](https://github.com/cubrid-lab/cubrid-client/issues/111), [#113](https://github.com/cubrid-lab/cubrid-client/issues/113) |
 | Shared connection / FETCH ordering, manual transaction ownership | [#114](https://github.com/cubrid-lab/cubrid-client/issues/114), [#112](https://github.com/cubrid-lab/cubrid-client/issues/112), [#109](https://github.com/cubrid-lab/cubrid-client/issues/109) |
 | Actual retry/logger behavior and errors | [#83](https://github.com/cubrid-lab/cubrid-client/issues/83), [#100](https://github.com/cubrid-lab/cubrid-client/issues/100), [#89](https://github.com/cubrid-lab/cubrid-client/issues/89) |
 
-Safety fixes can be merged after reviews and CI even when broader live matrix
-work remains open; they are **not release approval**. Record which acceptance
-criteria are verified and which are still pending real broker tests.
+## Untested behavior
+
+Behavior without a live test is listed where the claim is made, not here: the
+[support matrix](docs/SUPPORT_MATRIX.md) for CUBRID versions and features
+measured on only some servers, and the
+[consumer inventory gaps](docs/CONSUMER_INVENTORY.md#gaps) for drizzle-cubrid
+(CUBRID 10.2, 11.0 and 11.2, Node 18 and 20 against a live server, other peer
+versions).
 
 ## Compatibility and release policy
 

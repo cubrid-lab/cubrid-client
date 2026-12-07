@@ -130,7 +130,8 @@ pull request runs it on 11.4 only when it changes `src/protocol/**`,
 `src/adapters/**` or the comparison itself; `workflow_dispatch` and
 `workflow_call` run 10.2, 11.0, 11.2 and 11.4. Each version costs one
 disposable container, the 285 KB JAR and about 3 to 5 minutes, mostly the
-server's DDL. It is not yet a required release gate.
+server's DDL. The release gate (`release-validation.yml`) runs all four versions
+and requires them to pass ([release criteria](RELEASE_CRITERIA.md), criterion 4).
 
 ### Evidence, 2026-11-12
 
