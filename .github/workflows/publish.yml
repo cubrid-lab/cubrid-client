@@ -360,6 +360,12 @@ jobs:
               throw new Error("npm CLI 11.5.1 or newer is required for trusted publishing");
             }
           '
+      # Advisories can appear while the production approval is pending. This
+      # reads only the tagged lockfile; the tested tarball is not rebuilt.
+      # An already published version skips it, so that retry can still verify.
+      - name: Audit dependencies again before publishing
+        if: ${{ steps.registry.outputs.already_published == 'false' }}
+        run: npm audit --audit-level=high
       - name: Publish to npm using OIDC trusted publishing
         if: ${{ steps.registry.outputs.already_published == 'false' }}
         # Do not set NODE_AUTH_TOKEN: the old registry token is rejected.

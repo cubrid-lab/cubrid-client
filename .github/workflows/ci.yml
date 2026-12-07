@@ -156,6 +156,21 @@ jobs:
             .github/workflows/publish.yml \
             .github/workflows/release-please.yml
 
+      # The reusable workflow and the recipes it checks out must be the same
+      # reviewed Cookbook commit.
+      - name: Cookbook pins in release validation match
+        if: matrix.node-version == 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=.github/workflows/release-validation.yml
+          uses=$(sed -nE 's/^ +uses: .*release-consumer\.yml@([0-9a-f]{40})$/\1/p' "$file")
+          ref=$(sed -nE 's/^ +cookbook_ref: ([0-9a-f]{40})$/\1/p' "$file")
+          if [[ -z "$uses" || "$uses" != "$ref" ]]; then
+            echo "::error::Cookbook pins differ or are not full SHAs: uses=$uses cookbook_ref=$ref"
+            exit 1
+          fi
+
       - name: Public API check
         if: matrix.node-version == 22
         run: npm run api:check

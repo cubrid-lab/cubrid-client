@@ -114,8 +114,12 @@ retained and no Release is created for it.
    commit. Node smoke and Cookbook jobs install that same tarball. Cookbook
    must confirm the driver fixes under both Asia/Seoul and America/New_York
    and the minimum and current Drizzle ORM peers. The reusable workflow and
-   its recipe checkout both use the same pinned Cookbook commit. Any failure
-   blocks tag creation and npm publication.
+   its recipe checkout both use the same pinned Cookbook commit; CI rejects a
+   mismatch. Releases and recovery runs depend on that commit staying
+   reachable in the Cookbook repository: if it is deleted or becomes
+   unreachable, validation cannot run and nothing is published. Keep it on a
+   branch or tag that is not removed. Any failure blocks tag creation and npm
+   publication.
 5. After every gate succeeds, the protected `production` environment
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
@@ -134,7 +138,9 @@ retained and no Release is created for it.
 6. The release job verifies the tested tarball's integrity, name, version and
    `gitHead` before creating the GitHub Release. It then checks out the immutable
    tag and verifies its commit and version files, applies the reviewed notes
-   under the title `cubrid-client vX.Y.Z`, and publishes the tested file. Finally
+   under the title `cubrid-client vX.Y.Z`, repeats the high severity dependency
+   audit if the version is not yet on npm (advisories can appear while approval
+   is pending), and publishes the tested file. Finally
    it verifies the GitHub Release and the npm version, `gitHead` and integrity,
    revalidating the npm cache and allowing up to 10 minutes for registry
    propagation ([#329](https://github.com/cubrid-lab/cubrid-client/issues/329)).
@@ -163,6 +169,12 @@ retained and no Release is created for it.
    If only the post-publication integrity check fails, rerun that failed job
    from the same workflow run to verify the original archive. A fresh run
    can stop early when it sees the published version and its GitHub Release.
+   **Limit:** `recovery_tag` cannot succeed for a version that an earlier
+   workflow published from the checked-out folder (v1.6.0 and earlier, and any
+   later version published that way). Its published `package.json` has no
+   `gitHead`, while the archive built now embeds it, so the integrity check
+   always fails. Do not bypass the check. Compare the registry's version and
+   `gitHead` with the tag by hand (`npm view cubrid-client@X.Y.Z version gitHead`).
 9. Release Please does **not** propose the following version until the
    current `package.json` version has both a GitHub Release and the **exact
    corresponding public npm version**. Missing or unavailable registry data

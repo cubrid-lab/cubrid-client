@@ -167,6 +167,8 @@ jobs:
   cookbook:
     name: TypeScript Cookbook on the packed release candidate
     needs: package-candidate
+    # Keep this SHA and cookbook_ref below identical; "uses" cannot take an
+    # expression. ci.yml rejects a mismatch.
     uses: cubrid-lab/cubrid-cookbook-typescript/.github/workflows/release-consumer.yml@b9fb9508c6d6ad403bd8251085168ea6348530ed
     with:
       cookbook_ref: b9fb9508c6d6ad403bd8251085168ea6348530ed
