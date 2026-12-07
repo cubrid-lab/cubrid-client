@@ -16,11 +16,11 @@ Nothing in this audit changed a GitHub Release, a tag or an npm artifact.
 | --- | --- | --- | --- | --- | --- |
 | v0.1.0 | Pass | Yes | Pass (two bullets without a commit link) | None | Synced 2026-12-04 (#348) |
 | v0.2.0 | Pass (no Release page by design) | n/a | Pass | None | n/a |
-| v1.0.0 | Pass | Yes | Pass | None | Not needed (already equal) |
+| v1.0.0 | **Exception**: npm `1.0.0` content differs from the tag ([#356](https://github.com/cubrid-lab/cubrid-client/issues/356)) | Yes | Pass for the tag; corrected for npm (#356) | npm/tag difference stated (#356) | Pending body-only update (#356) |
 | v1.1.0 | **Exception**: npm `gitHead` is the parent of the tag commit | Yes | Pass | None | Synced 2026-12-04 (#348) |
 | v1.2.0 | Pass (npm published 11.5 h after the Release, explained) | Yes | User-facing PRs and the only external contributor omitted | Three entries added | Synced 2026-12-04 (#348) |
 | v1.3.0 | Pass | Yes | Pass | None | Not needed (already equal) |
-| v1.4.0 | Pass | Yes | Pass; four Bug Fixes entries repeat Upgrade notes | Four entries merged into one | Synced 2026-12-04 (#348) |
+| v1.4.0 | Pass | Yes | Pass; four Bug Fixes entries repeat Upgrade notes | Four entries merged into one; literal-parameter summary reworded later (#356) | Synced 2026-12-04 (#348); later rewording pending body-only update |
 
 ## 1. Published artifacts
 
@@ -40,6 +40,7 @@ Release metadata from `gh api repos/cubrid-lab/cubrid-client/releases`; npm meta
 
 **Exceptions**
 
+- **v1.0.0 npm content.** npm records `gitHead` `dbbd525`, the tag commit, but the published `1.0.0` package differs from the tag: it contains the `node-cubrid` adapter, not the native CAS code, and declares no dependency ([#356](https://github.com/cubrid-lab/cubrid-client/issues/356)). The artifact is immutable and is not corrected; the source note states the difference.
 - **v1.1.0 `gitHead`.** npm records `701cb35`, the parent of the tag commit `c01cbdb`. `git diff 701cb35 c01cbdb` changes only the `version` field of `package.json` (`1.0.0` to `1.1.0`), so the package was published from a working tree with that edit uncommitted, before the version commit existed. The packaged code is the code of the tag. This predates [RELEASE_CRITERIA.md](RELEASE_CRITERIA.md) row 10, which now requires `gitHead` to equal the tag. The v1.1.0 Release page was published about 14 hours after npm. The artifact is immutable and is not corrected; the Release body does not need to mention it.
 - **v1.2.0 npm delay.** The Release page preceded npm by 11.5 hours because the first publish run failed at its npm step, as recorded in [RELEASE_DECISION.md](RELEASE_DECISION.md). The later npm version matches the tag.
 - **v0.1.0 to v1.1.0** were published from a maintainer account without provenance, before Trusted Publishing.
@@ -152,6 +153,8 @@ Kept on purpose: the Node runtime note, the literal-parameter and credential war
 | v1.0.0, v1.3.0 | Already equal; not edited |
 
 Verified afterwards with `gh api repos/cubrid-lab/cubrid-client/releases/tags/<tag> --jq .body`: all eight published Release bodies (v0.1.0, v1.0.0, v1.1.0, v1.2.0, v1.3.0, v1.4.0, v1.5.0, v1.6.0) equal their `docs/releases/<tag>.md` source after trimming the trailing newline. Tags, titles, publication dates, draft/prerelease flags and npm packages were not changed.
+
+The v1.0.0 and v1.4.0 sources were corrected after that sync ([#356](https://github.com/cubrid-lab/cubrid-client/issues/356)). Both now differ from their public bodies until the body-only update.
 
 The earlier proposal (backup, concurrency check, body-only edit, readback) is superseded by that script and procedure; any future body-only sync follows [HISTORICAL_RELEASE_BODY_REPAIRS.md](HISTORICAL_RELEASE_BODY_REPAIRS.md).
 
