@@ -1102,3 +1102,46 @@ test("-199: executeMany() is false when rolled back, never also true, and true w
     },
   );
 });
+
+test("-199: executeMany() whose COMMIT was answered with an error is true when its ROLLBACK is refused too", async () => {
+  await withCas(
+    [
+      [
+        PREPARE_TWO_MARKERS,
+        hex(EXECUTE_ARRAY_FRAMES.insertTwo),
+        serverError(-111, "Server down"),
+        OK,
+        serverError(-224, "No connection"),
+      ],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        const error = await failure(
+          client.executeMany("INSERT INTO c_em (id, v) VALUES (?, ?)", [
+            [4, "d"],
+            [5, "e"],
+          ]),
+        );
+        // COMMIT was sent, so the batch may be committed whatever ROLLBACK says.
+        assertOutcome(error, true);
+        assert.equal((error as CubridErrorDetails).code, -111);
+
+        await client.query(STATEMENT("next"));
+        assert.deepEqual(cas.requests, [
+          [
+            CASFunctionCode.PREPARE,
+            CASFunctionCode.EXECUTE_ARRAY,
+            CASFunctionCode.END_TRAN,
+            CASFunctionCode.CLOSE_REQ_HANDLE,
+            CASFunctionCode.END_TRAN,
+          ],
+          [CASFunctionCode.PREPARE_AND_EXECUTE, CASFunctionCode.CLOSE_REQ_HANDLE],
+        ]);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});

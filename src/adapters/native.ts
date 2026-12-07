@@ -1662,6 +1662,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     // and the statement then ran on the new session that COMMIT must reach.
     let generation = cas.connectionGeneration;
     let executeReply: Buffer | undefined;
+    let commitSent = false;
     try {
       const responsePayload = await cas.sendAndRecv(header, payload);
       executeReply = responsePayload;
@@ -1672,6 +1673,7 @@ export class NativeCubridAdapter implements DriverAdapter {
 
         const value = await run(cas, responsePayload, generation);
         if (deferCommit) {
+          commitSent = true;
           await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
         }
         return value;
@@ -1694,14 +1696,15 @@ export class NativeCubridAdapter implements DriverAdapter {
           async (rollbackError: unknown) => {
             // A batch whose sets partly ran may still be on the session, and the next
             // autocommit statement would commit it; the server discards it with the session.
-            // COMMIT was never sent, so a ROLLBACK the server answered leaves nothing in
-            // doubt; only a damaged reply does.
+            // Once COMMIT was sent the batch may have been committed whatever its reply
+            // said. Before that, a ROLLBACK the server answered leaves nothing in doubt;
+            // only a damaged reply does.
             if (
               discardIfRollbackFails &&
               cas.isConnected &&
               cas.connectionGeneration === generation
             ) {
-              await cas.discardSession(!(rollbackError instanceof CasReplyError));
+              await cas.discardSession(commitSent || !(rollbackError instanceof CasReplyError));
             }
           },
         );
