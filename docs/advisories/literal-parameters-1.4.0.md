@@ -49,7 +49,10 @@ Each published npm package was installed from the registry and run with
 against a disposable CUBRID 11.4.6 database (default
 `no_backslash_escapes=yes`). The script reads the rows back from the database
 rather than inspecting the generated SQL. Versions 0.x and 1.0.0 hand values to
-`node-cubrid`, which was tested at 11.0.0.
+`node-cubrid`, which was tested at 11.0.0. The published npm `1.0.0` package does
+not install `node-cubrid` (0.x declare it as a dependency), so a plain install of
+1.0.0 cannot connect until `node-cubrid` is installed separately; the 1.0.0
+results apply to that setup.
 
 | Case | 0.1.0 | 0.2.0 | 1.0.0 | 1.1.0 | 1.2.0 | 1.3.0 | 1.4.0 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -120,8 +123,11 @@ Read the upgrade notes of each of these releases that you cross:
 [v1.4.0](../releases/v1.4.0.md#upgrade-notes),
 [v1.5.0](../releases/v1.5.0.md#upgrade-notes) and
 [v1.6.0](../releases/v1.6.0.md#upgrade-notes). The native driver described in the
-v1.0.0 notes is not in the npm `1.0.0` package, which still uses `node-cubrid`;
-on npm it arrives with 1.1.0.
+v1.0.0 notes is not in the npm `1.0.0` package, which still uses `node-cubrid`
+without installing it; on npm the native driver arrives with 1.1.0. Applications
+relying on `node-cubrid`-specific behaviour should validate that migration
+explicitly: it is not a drop-in replacement (see the
+[v1.0.0 upgrade notes](../releases/v1.0.0.md#upgrade-notes)).
 
 - From 1.2.0 or earlier, 1.3.0 also changes behaviour: unsupported values reject
   instead of becoming `null` ([#177](https://github.com/cubrid-lab/cubrid-client/pull/177)),
@@ -130,10 +136,12 @@ on npm it arrives with 1.1.0.
   and statements on one connection run one at a time
   ([#169](https://github.com/cubrid-lab/cubrid-client/pull/169)).
 - Known issue in 1.3.0 through 1.6.0: local-time decoding (the default) can shift
-  a valid `DATETIME` by the daylight-saving gap, for example `2024-04-02 02:30:00`
-  is read as `03:30:00` under `TZ=America/New_York`
+  a valid `DATETIME` or `TIMESTAMP` by the daylight-saving gap, for example
+  `2024-04-02 02:30:00` is read as `03:30:00` under `TZ=America/New_York`; `DATE`
+  and `TIME` values can shift the same way in zones whose daylight-saving
+  transition happens at midnight
   ([#339](https://github.com/cubrid-lab/cubrid-client/issues/339)). It is fixed on
-  `main` and not yet released.
+  `main`, planned for 1.7.0.
 
 ## Verifying 1.4.0
 
