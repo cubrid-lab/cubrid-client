@@ -49,7 +49,18 @@ Before implementing a CUBRID behavior change, check the approved API/SQL/protoco
 
 ## Architecture decisions and release order
 
-Read the [repository ADR index](docs/adr/README.md) before proposing changes to public behavior, release contracts, Node.js driver design, transaction ownership or package compatibility. ADR 0001 records release governance; ADR 0002 records this driver's correctness and evidence requirements; native Node.js architecture ADR 0003 remains **Proposed** in this PR. Do not treat a Proposed ADR as approved. Adopt the release policy before accepting the architecture ADR; require actual tested evidence before claiming implementation or release readiness. Use the [ADR template](docs/adr/TEMPLATE.md) for material new decisions, not for every trivial change.
+Read the [repository ADR index](docs/adr/README.md) before proposing changes to public behavior, release contracts, Node.js driver design, transaction ownership or package compatibility. ADR 0001 (release governance), ADR 0002 (this driver's correctness and evidence requirements) and ADR 0003 (native Node.js architecture) were proposed in [#218](https://github.com/cubrid-lab/cubrid-client/pull/218) and remain **Proposed**; the index and each record carry the current status. Do not treat a Proposed ADR as approved. Adopt the release policy before accepting the architecture ADR; require actual tested evidence before claiming implementation or release readiness. Use the [ADR template](docs/adr/TEMPLATE.md) for material new decisions, not for every trivial change.
+
+## Where each fact lives
+
+Keep each kind of fact in one place and link to it from elsewhere instead of copying it:
+
+- **Decision status:** the [ADR index](docs/adr/README.md) and the ADR record itself. Change both together.
+- **Compatibility and test evidence:** [docs/SUPPORT_MATRIX.md](docs/SUPPORT_MATRIX.md), with the date, versions and linked CI run of each result.
+- **Current version:** `package.json` and the npm registry (`npm view cubrid-client version`). Other documents give only a dated snapshot.
+- **Remaining work:** [ROADMAP.md](ROADMAP.md), pointing to the owning issue.
+
+A pull request that changes one of these facts updates the matching document in the same pull request. Write references that stay true after merge (an issue, pull request, ADR or date), not phrases such as "this PR". This is a review convention, not a CI gate.
 
 ## CUBRID correctness lessons and native regression review
 

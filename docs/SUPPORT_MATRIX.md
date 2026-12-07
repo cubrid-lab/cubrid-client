@@ -174,17 +174,41 @@ Restoring after a broker restart, a killed CAS, a database server restart and a 
 taken by another client was measured by hand on the same versions; those events
 cannot be caused from the shared CI broker.
 
-## Release-blocking coverage still needed
+## Status of the evidence work
 
-- [#95](https://github.com/cubrid-lab/cubrid-client/issues/95):
-  mandatory version-matrix and SSL=ON broker lanes are now implemented;
-  their passing scope is exactly the 23+3 named tests, not every type/fault.
+Status on 2026-12-07. Open work is tracked in the [roadmap](../ROADMAP.md#current-open-1x-work);
+this page records only what is verified and what is not.
+
+**Completed, and now required again for every release.** These issues are
+closed. Each release must pass the matching [release criterion](RELEASE_CRITERIA.md)
+on the released commit; none of them is an outstanding release blocker.
+
+- [#95](https://github.com/cubrid-lab/cubrid-client/issues/95): the fail-closed
+  live CUBRID 10.2, 11.0, 11.2 and 11.4 lanes and the SSL=ON broker lane
+  (criteria 1 and 7). The 23 integration tests per server and 3 TLS tests above
+  are the 2026-11-06 counts, not the current suite.
 - [#117](https://github.com/cubrid-lab/cubrid-client/issues/117): independent
-  literal CAS byte/type/statement fixtures and malformed packet cases.
-- [#118](https://github.com/cubrid-lab/cubrid-client/issues/118): comparison
-  with the original CUBRID Node.js adapter for scoped wire/result behavior.
-- [#120](https://github.com/cubrid-lab/cubrid-client/issues/120): required
-  package/API/type/live-DB release decision, not just a green offline job.
+  CAS byte, type ID and statement fixtures and malformed packet cases
+  ([PROTOCOL_ORACLES.md](PROTOCOL_ORACLES.md), criterion 2).
+- [#118](https://github.com/cubrid-lab/cubrid-client/issues/118): comparison of
+  values, row counts, error codes and transaction side effects with the
+  official CUBRID JDBC driver on the same server
+  ([JDBC comparison](LEGACY_PARITY.md#official-jdbc-comparison), criterion 4).
+  Its recorded run (2026-11-12, cubrid-client 1.3.0, JDBC 11.3.2.0053, 34
+  cases; 35 after [#238](https://github.com/cubrid-lab/cubrid-client/issues/238))
+  is a bounded corpus, not full parity. The earlier comparison with the original
+  `node-cubrid` adapter ([#151](https://github.com/cubrid-lab/cubrid-client/pull/151))
+  is kept in [LEGACY_PARITY.md](LEGACY_PARITY.md) as historical evidence.
+- [#120](https://github.com/cubrid-lab/cubrid-client/issues/120): the release
+  gate that requires the package, API, type and live database checks, not just
+  a green offline job ([RELEASE_CRITERIA.md](RELEASE_CRITERIA.md)).
 
-Until those are complete, describe the documented live matrix as **verified
-for the named integration tests of the linked runs only**, not broadly production-ready.
+**Not verified.** Behavior the sections above name as run on only some
+servers, measured by hand, or not run is untested on the others. drizzle-cubrid
+scenarios without a live test are listed in the
+[consumer inventory gaps](CONSUMER_INVENTORY.md#gaps).
+
+**Current counts.** No newer full-matrix count has been recorded here with its
+exact versions, revision and CI run, so the 2026-11-06 counts above remain the
+latest recorded ones. Describe the live matrix as **verified for the named
+integration tests of the linked runs only**, not broadly production-ready.
