@@ -11,6 +11,7 @@ import {
   CasReplyError,
   ConnectionLostError,
   ExecuteManyError,
+  isLostServerRequest,
   isServerTransactionAbort,
   StreamBusyError,
 } from "../errors/internal-errors.js";
@@ -908,7 +909,7 @@ export class NativeCubridAdapter implements DriverAdapter {
       this.assertTransactionSession(cas);
       this.endTransaction();
     } catch (error) {
-      const outcomeUnknown = this.transactionOutcomeUnknown(cas);
+      const outcomeUnknown = this.transactionOutcomeUnknown(cas) || isLostServerRequest(error);
       this.recordTransactionAbort(error);
       this.endTransactionIfSessionLost(cas);
       throw withOutcome(
@@ -1152,13 +1153,17 @@ export class NativeCubridAdapter implements DriverAdapter {
         return undefined as T;
       }
       const outcomeUnknown = this.outcomeTracker();
+      // An autocommit statement commits on its own, so -199 leaves it in doubt.
+      const autoCommitted = kind === "query" && this.autoCommit;
       try {
         return await (options && (signal || options.readTimeout !== undefined)
           ? this.runScoped(statement, { signal, readTimeout: options.readTimeout })
           : statement());
       } catch (error) {
         // The caller's abort reason is passed on unchanged, never marked.
-        throw isAbortReason(error, signal) ? error : withOutcome(error, outcomeUnknown());
+        throw isAbortReason(error, signal)
+          ? error
+          : withOutcome(error, outcomeUnknown() || (autoCommitted && isLostServerRequest(error)));
       }
     });
 

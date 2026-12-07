@@ -20,6 +20,9 @@ const SERVER_ERROR_KINDS: ReadonlyMap<number, CubridErrorKind> = new Map([
   [-111, "connection-lost"], // ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED: cub_server died.
   [-165, "authentication"], // ER_AU_INVALID_USER
   [-171, "authentication"], // ER_AU_INVALID_PASSWORD
+  // ER_NET_SERVER_CRASHED: the CAS lost cub_server during its request. Reported by
+  // a live 11.2 server after `cubrid server restart` (#362); see isLostServerRequest().
+  [-199, "connection-lost"],
   // ER_OBJ_NO_CONNECT: the CAS lost cub_server to a restart, and the transaction
   // with it. Reported by a live 11.4 server after `cubrid server restart` (#306).
   [-224, "connection-lost"],
@@ -73,6 +76,21 @@ export function isServerTransactionAbort(error: unknown): error is CasReplyError
     error.origin === "server" &&
     error.code === SERVER_ABORTED_TRANSACTION
   );
+}
+
+/**
+ * ER_NET_SERVER_CRASHED. It does not come from cub_server: the CAS raises it
+ * when its own request to cub_server failed on the wire, before or after
+ * cub_server received it (network_cl.c). A COMMIT, or an autocommit statement,
+ * may therefore have been committed before the reply was lost. Inside a manual
+ * transaction the transaction is lost with the connection and cannot commit.
+ */
+const LOST_SERVER_REQUEST = -199;
+
+/** `error`, or the details a layer copied from it, is the server's -199. */
+export function isLostServerRequest(error: unknown): boolean {
+  const details = error instanceof Error ? (error as CubridErrorDetails) : undefined;
+  return details?.origin === "server" && details.code === LOST_SERVER_REQUEST;
 }
 
 /** The socket to the CAS went away, or the session that held a transaction is gone. */

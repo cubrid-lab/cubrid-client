@@ -1531,6 +1531,7 @@ try {
 | `interrupted` | `-4` | The server stopped the statement, for example with `cubrid killtran` |
 | `authentication` | `-165`, `-171` | Unknown user, wrong password |
 | `connection-lost` | `-111` | `cub_server` died, taking the transaction with it |
+| `connection-lost` | `-199` | The CAS lost `cub_server` while forwarding the request, as after `cubrid server restart` (observed on 11.2, where the next statement of an open transaction reported it). Inside a transaction the transaction is gone, and `COMMIT` and `ROLLBACK` then fail with `-224` or `-111`, so nothing of it is committed. The outcome of a `COMMIT` or an autocommit statement answered with it is unknown; see below |
 | `connection-lost` | `-224` | The database server restarted while a transaction was open, taking the transaction with it (observed on 11.4). The CAS answers every later request of that transaction, `COMMIT` and `ROLLBACK` included, with `-224`, so nothing of it is committed. Outside a transaction the CAS reconnects on its own and the next statement succeeds |
 
 Failures detected by the client have a `kind` but no `code` or `origin`:
@@ -1544,7 +1545,7 @@ Failures detected by the client have a `kind` but no `code` or `origin`:
 | `pool-full` | A pool already had `maxWaitingClients` callers waiting. Nothing was sent |
 | `pool-closed` | The pool was closed before a connection could be lent. Nothing was sent |
 
-The two `connection-lost` server codes come as a reply from the CAS, so `outcomeUnknown` is `false`. After `-224` nothing of the transaction is committed: the database server never ran the request, `COMMIT` included (observed on 11.4). Retry the whole transaction once the server is back. After `-224` the `ROLLBACK` fails with `-224` too, so a [`CubridPool`](#cubridpool) closes that connection instead of lending it again.
+The `connection-lost` server codes come as a reply from the CAS. With `-111` and `-224`, `outcomeUnknown` is `false`. `-199` (`ER_NET_SERVER_CRASHED`) is raised by the CAS itself when its request to `cub_server` failed on the wire, before or after `cub_server` received it. So a statement inside a manual transaction answered with it has `outcomeUnknown: false`, because the transaction is lost and cannot commit, but a `commit()` or an autocommit statement answered with it has `outcomeUnknown: true`: it may have been committed before the reply was lost. After `-224` nothing of the transaction is committed: the database server never ran the request, `COMMIT` included (observed on 11.4). Retry the whole transaction once the server is back. After `-224` the `ROLLBACK` fails with `-224` too, so a [`CubridPool`](#cubridpool) closes that connection instead of lending it again.
 
 **Test `kind`, not the class, to tell why something failed.** The class says which call failed, and the same cause can reach different calls. When a [`CubridPool`](#cubridpool) cannot reach the broker, a `query()` that runs on an idle connection reconnects inside the statement and rejects with a `QueryError`, while one that needs a new connection rejects with a `ConnectionError` because opening it failed. Both have `kind: "connection-lost"`. In 1.x the class of each call's rejection is kept as it is, so that existing `instanceof` checks keep working.
 
@@ -1581,7 +1582,8 @@ Where each failure lands:
 | A request that opens or sets up a session, such as the handshake, a liveness probe or the settings of [`TransactionOptions`](#transactionoptions), timed out or lost its reply. These run no SQL, and their session is retired before any statement uses it | `false` |
 | The server answered with an error, or the client refused the result after a complete reply (for example a decoding or parameter-count failure), even if releasing the query handle failed afterwards | `false` |
 | `END_TRAN` of a `commit()`: the reply was lost | `true` |
-| `END_TRAN` of a `commit()`: the server answered with an error | `false` |
+| `END_TRAN` of a `commit()`: the server answered with an error | `false`, except `-199`: `true` |
+| An autocommit statement answered with `-199` | `true` |
 | `commit()` or `rollback()` refused before sending, because a statement of the same transaction had an unknown outcome | `true` |
 | `commit()` or `rollback()` refused before sending, because the server had ended the transaction and every reply is in hand | `false` |
 | `transaction()` and a [`beginTransactionScope()`](#begintransactionscopeoptions) handle | `true` if any request on the transaction's connection had an unknown outcome, otherwise `false`. A later `commit()` or `rollback()` refused because the transaction already failed reports the same value |
