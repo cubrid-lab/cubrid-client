@@ -43,12 +43,14 @@ Mark each gate **passed**, **failed**, or **not tested**, with a commit SHA and 
 
 ## Drizzle integration: defer breaking interface changes to 2.0
 
+Review snapshot: 2026-11-23, `cubrid-lab/drizzle-cubrid` `main` at [`be8481f`](https://github.com/cubrid-lab/drizzle-cubrid/tree/be8481f0a9d95b29e5a4e56652beacf9702f6b36), the revision of the live evidence below. It is one commit after the [consumer inventory](CONSUMER_INVENTORY.md#drizzle-cubrid)'s pinned `0035410`, and that commit ([#278](https://github.com/cubrid-lab/drizzle-cubrid/commit/be8481f0a9d95b29e5a4e56652beacf9702f6b36)) changes only `tests/`. npm 0.3.2 is tag `v0.3.2` (`3af5258`). This is **not** a claim of full compatibility across every ORM feature or CUBRID version.
+
 `drizzle-cubrid` 0.3.2 exposes its native adapter at the root and at `/native`. The MySQL-derived adapter is available at `/legacy`. The declared driver peer range is `cubrid-client >=1.4.0 <2.0.0`. The evidence below covers the minimum and locked peer combinations. [Release notes](https://github.com/cubrid-lab/drizzle-cubrid/releases/tag/v0.3.2) · [Consumer inventory](CONSUMER_INVENTORY.md#drizzle-cubrid)
 
 | Proposed interface change | 1.x disposition | 2.0 design requirement |
 | --- | --- | --- |
 | Replace `queryPrepared()` / `executePrepared()` with `binding` options | Preserve published methods; additive bridge only after evidence | Adapt both legacy and native Drizzle sessions to one statement contract; preserve explicit prepared semantics and errors |
-| Remove client-level `beginTransaction()`, `commit()`, `rollback()` | Keep compatibility and documented deprecations | Migrate any remaining Drizzle fallback to scoped `transaction(callback)` or explicit transaction scope; never silently use a shared connection |
+| Remove client-level `beginTransaction()`, `commit()`, `rollback()`: **not** proposed by ADR 0011 or the v2 design, which keep them ([v2 design](design/v2-api.md#statement-methods-by-surface)); removal would be a separate decision | Keep compatibility and documented deprecations | Only if a separate decision removes them: migrate any remaining Drizzle fallback to scoped `transaction(callback)` or explicit transaction scope; never silently use a shared connection |
 | Reshape `ConnectionLike` and move SPI exports to `/driver` | Preserve root exports; optional additive subpath | Verify packed ESM/CJS imports and TypeScript structural compatibility for Drizzle, custom adapters and pools |
 | Change binding or timezone defaults | Keep 1.x defaults | Require live type, date/time, charset and query behavior evidence plus migration guidance |
 | Replace MySQL-derived Drizzle dialect classes | No change to `cubrid-client` API required | Track in `drizzle-cubrid` native-dialect work; avoid coupling it to the driver 2.0 release without a proven dependency |
@@ -62,10 +64,6 @@ Before declaring 2.0 integration ready, test both Drizzle entry points against t
 The 2026-11-23 live job ran Drizzle source at `be8481f0a9d95b29e5a4e56652beacf9702f6b36` with the npm packages `cubrid-client@1.6.0` and `drizzle-orm@0.45.4` against CUBRID `11.4.7.1995`. All 193 integration tests passed with zero skips. The [1.x compile fixture](../tests/consumer-fixtures/drizzle-cubrid.ts) covers the transaction callback and both adapter interfaces in `npm run typecheck` and `npm run types:packed`. [Source live CI log](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/45123549863/job/137522634592)
 
 An ESM consumer of the Drizzle tarball built from the same revision passed all 193 live tests with both the minimum peers (`cubrid-client@1.4.0`, `drizzle-orm@0.44.1`) and the locked peers (`1.6.0`, `0.45.4`). Both jobs also passed a separate CJS import smoke test. [Minimum peers](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/45123549863/job/137522746921) · [Locked peers](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/45123549863/job/137522746952)
-
-A local smoke test on CUBRID `11.4.6.1963` used published `drizzle-cubrid@0.3.2`, `cubrid-client@1.6.0`, and `drizzle-orm@0.45.4`. It read back the stored rows after a callback commit and callback rollback. It also confirmed that a scope-bound Drizzle insert was visible inside its scope, invisible to the parent client, and absent after scope rollback.
-
-The published Drizzle tarball passed all 22 transaction cases on both local runs. The first full ESM run passed 192 of 193 tests, with one failure while warming the pool for a streaming test. The full rerun passed 193 of 193 with zero skips. CJS live smoke also passed.
 
 | 1.x scenario | Live evidence |
 | --- | --- |
@@ -82,19 +80,8 @@ CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
   node scripts/check-live-results.mjs live-results.json
 ```
 
-For work that fits one callback, use the native `db.transaction()` and send each transactional statement through `tx`. The driver commits when the callback resolves and rolls back when it rejects. For example, with a configured native `db` and an existing `events` table:
+For a Drizzle transaction that fits one callback, follow drizzle-cubrid's [native transaction contract](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/docs/NATIVE_API.md#transactions) (`db.transaction()`, nested `tx.transaction()` savepoints, isolation levels). When the caller must decide commit or rollback outside a callback, use `client.beginTransactionScope()` and end the returned handle explicitly; `drizzle(scope)` can send statements through that handle, but the scope has no callback `transaction()`, so that adapter cannot open a transaction callback on it. [Driver scope example](API_REFERENCE.md#begintransactionscopeoptions)
 
-```ts
-import { sql } from "drizzle-orm";
-
-const eventId = 42;
-await db.transaction(async (tx) => {
-  await tx.execute(sql`INSERT INTO events (id) VALUES (${eventId})`);
-}, { isolationLevel: "read committed" });
-```
-
-Use `tx.transaction()` inside that callback for a nested savepoint. When the caller must decide commit or rollback outside a callback, use `client.beginTransactionScope()` and end the returned handle explicitly. `drizzle(scope)` can send statements through that handle. The scope has no callback `transaction()` method, so that adapter cannot open a transaction callback on it. Native `db.transaction()` requires a driver that provides `transaction()` and accepts the CUBRID isolation levels `read committed`, `repeatable read` and `serializable`. [Driver scope example](API_REFERENCE.md#begintransactionscopeoptions) · [Native Drizzle transaction contract](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/docs/NATIVE_API.md#transactions)
-
-**Pending for v2:** compile the pinned consumer fixture against the agreed v2 interface, run the live transaction scenarios with an implemented v2 driver, and verify the migration for legacy consumers that rely on the manual fallback. The current v2 mock still declares the three deprecated client-level transaction methods. Check their removal against the agreed v2 interface. [Issue #304](https://github.com/cubrid-lab/cubrid-client/issues/304) · [Current v2 mock](../tests/v2-api-mock/index.d.ts)
+**Pending for v2:** compile the pinned consumer fixture against the agreed v2 interface, run the live transaction scenarios with an implemented v2 driver, and verify the migration for legacy consumers that rely on the manual fallback. ADR 0011 and the v2 design do not remove the deprecated client-level `beginTransaction()`, `commit()` and `rollback()`, and the v2 mock keeps them; removing them is not on this checklist. [Issue #304](https://github.com/cubrid-lab/cubrid-client/issues/304) · [Current v2 mock](../tests/v2-api-mock/index.d.ts)
 
 Related design: [ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md), [v2 API design](design/v2-api.md), [compatibility evidence issue #300](https://github.com/cubrid-lab/cubrid-client/issues/300).
