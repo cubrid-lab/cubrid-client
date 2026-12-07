@@ -26,6 +26,7 @@ The Node.js driver already has an established release process; these proposals r
 - **Accepted:** a maintainer explicitly approves the decision in a reviewed PR, with required final-head checks. Record the acceptance PR/date by editing status and the decision record, not by guessing the reviewer.
 - **Superseded:** a new numbered ADR accepts a different decision and links back to this one. Keep historic records; do not silently rewrite the reasoning to match a later implementation.
 - **Rejected:** retained for traceability when the chosen alternative is not adopted.
+- **Rejected in part:** a maintainer does not adopt some of the record's decisions. The status line and the decision record name those parts; the status says nothing about accepting the rest.
 
 Create a monotonically numbered `NNNN-plain-language-topic.md` file for a **material choice** (release contract, compatibility boundary, storage/transaction model, migration policy). Do not write one for every trivial code refactor or test case. Required headings: **Status, Context, Decision, Alternatives considered, Consequences and trade-offs, Verification / acceptance criteria, References**. Explain observable impact rather than using opaque tracking identifiers as the title. Link specific source code, tests, ADRs or issues.
 

@@ -14,8 +14,9 @@
 > unchanged and no runtime code changed. The proposed 2.0 types are mocked in
 > [`tests/v2-api-mock/`](../../tests/v2-api-mock/) and compiled by `npm run typecheck`.
 
-> **Note (2026-12-07): facts below that are out of date.** This note corrects
-> facts only; the proposal and its status are unchanged. See also the matching
+> **Note (2026-12-07, written before the maintainer decision above): facts below
+> that are out of date.** This note corrected facts only and, by itself, changed
+> neither the proposal nor its status. See also the matching
 > note in [ADR 0011](../adr/0011-v2-binding-option-and-driver-subpath.md).
 >
 > - [Downstream users](#downstream-users) and the **drizzle-cubrid** paragraph
@@ -93,6 +94,11 @@ The runtime names are the 20 values in the table below; the other 56 names are
 type-only exports. Every one of the 76 is listed once.
 
 ### Every export, by role
+
+> Not adopted (2026-12-07): where the 2.0 dispositions below remove the
+> `*Prepared` methods or capability interfaces, or move SPI exports to
+> `cubrid-client/driver`, they record the proposal only. See
+> [ADR 0011](../adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07).
 
 Roles: **statement** (runs SQL or describes a statement's parameters, options or
 result), **lifecycle** (clients, pools, transactions, configuration and schema
@@ -649,7 +655,9 @@ test). It should move off the deprecated `beginTransaction()`, `commit()` and
 
 ## Deprecation plan
 
-> Not adopted (2026-12-07): nothing below is deprecated or removed. See
+> Not adopted (2026-12-07): the `*Prepared` methods, the capability interfaces
+> and the root SPI exports below are not deprecated or removed. Refusing
+> `undefined` is not decided. See
 > [ADR 0011](../adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07).
 
 | Name | Marked `@deprecated` in | Behavior in 1.x | Removed in |

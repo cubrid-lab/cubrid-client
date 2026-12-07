@@ -50,9 +50,10 @@ overrides them.
 > gains `binding`, and the record's status is unchanged: accepting it remains the
 > maintainers' decision.
 
-> **Note (2026-12-07): facts that changed since 2026-11-12.** This note corrects
-> facts only. The status stays **Proposed**, and no decision below is accepted,
-> rejected or changed by it.
+> **Note (2026-12-07, written before the maintainer decision above): facts that
+> changed since 2026-11-12.** This note corrected facts only. When it was written
+> the status was still **Proposed**, and it did not itself accept, reject or
+> change any decision below.
 >
 > - What #307 asked for shipped in [#315](https://github.com/cubrid-lab/cubrid-client/pull/315)
 >   (merged 2026-11-19, first released in 1.5.0): `StreamOptions.binding` and

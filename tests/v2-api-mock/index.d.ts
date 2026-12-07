@@ -1,4 +1,5 @@
 // Design mock of the proposed cubrid-client 2.0 root entry point ("cubrid-client").
+// The proposal was not adopted on 2026-12-07 (ADR 0011).
 //
 // This file is NOT published and NOT built: package.json builds only src/index.ts,
 // and `npm run api:check` keeps the 1.x declarations unchanged. It exists so that

@@ -25,7 +25,7 @@ Status: review checklist, **not** an accepted API change. On 2026-12-07 the main
 1. **Keep the existing 1.x API unchanged** while collecting consumer and broker evidence. Resolve correctness bugs independently of the v2 redesign.
 2. Review `ConnectionLike` capability boundaries and design the smallest SPI that preserves explicit unsupported-operation errors. Avoid an additional generic abstraction layer unless a real consumer requires it.
 3. Implement any additive binding option on a focused branch **only after** its runtime contract and compatibility checks are agreed. A driver subpath is not added (2026-12-07). Do not silently fall back from prepared to literal binding.
-4. Do not deprecate or remove the `*Prepared` methods or the root SPI exports (2026-12-07).
+4. The 2.0 plan's deprecation and removal steps are not adopted (2026-12-07).
 5. Changing the binding default would be a default change in a future major and needs its own ADR (2026-12-07).
 
 ## Known review risks
@@ -57,7 +57,7 @@ Review snapshot: 2026-11-23, `cubrid-lab/drizzle-cubrid` `main` at [`be8481f`](h
 
 **Separate correctness fixes from API migration.** Do **not** postpone data-integrity or security defects merely because 2.0 will change the interface. Existing [cubrid-client #297](https://github.com/cubrid-lab/cubrid-client/issues/297) (concurrent generated keys), [drizzle-cubrid #216](https://github.com/cubrid-lab/drizzle-cubrid/issues/216) (BIT bytes) and [drizzle-cubrid #237](https://github.com/cubrid-lab/drizzle-cubrid/issues/237) (CHAR IN comparisons) require independent triage and compatible fixes where possible.
 
-Before declaring 2.0 integration ready, test both Drizzle entry points against the proposed driver with pinned dependency versions: ordinary and prepared SELECT/DML, positional rows with repeated labels, `$returningId()` under concurrent pool inserts, transaction rollback and savepoints, UTC temporal round trips, collections and binary values, and ESM/CJS consumer imports. Record the test environment and explicitly mark unsupported features rather than inferring parity from compilation.
+The following gate belonged to the proposed v2 driver and no longer applies (2026-12-07). Before declaring 2.0 integration ready, test both Drizzle entry points against the proposed driver with pinned dependency versions: ordinary and prepared SELECT/DML, positional rows with repeated labels, `$returningId()` under concurrent pool inserts, transaction rollback and savepoints, UTC temporal round trips, collections and binary values, and ESM/CJS consumer imports. Record the test environment and explicitly mark unsupported features rather than inferring parity from compilation.
 
 ### Drizzle transaction migration baseline (#304)
 
@@ -82,6 +82,6 @@ CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
 
 For a Drizzle transaction that fits one callback, follow drizzle-cubrid's [native transaction contract](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/docs/NATIVE_API.md#transactions) (`db.transaction()`, nested `tx.transaction()` savepoints, isolation levels). When the caller must decide commit or rollback outside a callback, use `client.beginTransactionScope()` and end the returned handle explicitly; `drizzle(scope)` can send statements through that handle, but the scope has no callback `transaction()`, so that adapter cannot open a transaction callback on it. [Driver scope example](API_REFERENCE.md#begintransactionscopeoptions)
 
-**Pending:** verify the migration for legacy consumers that rely on the manual fallback. Compiling the fixture against a v2 interface and running the live scenarios with a v2 driver are not planned, because no 2.0 is planned now (2026-12-07). ADR 0011 and the v2 design do not remove the deprecated client-level `beginTransaction()`, `commit()` and `rollback()`, and the v2 mock keeps them; removing them is not on this checklist. [Issue #304](https://github.com/cubrid-lab/cubrid-client/issues/304) · [Current v2 mock](../tests/v2-api-mock/index.d.ts)
+**Pending:** verify the migration for legacy consumers that rely on the manual `BEGIN`/`COMMIT` fallback. This item stays tracked in [#304](https://github.com/cubrid-lab/cubrid-client/issues/304), which remains open. Compiling the fixture against a v2 interface and running the live scenarios with a v2 driver are not planned, because no 2.0 is planned now (2026-12-07). ADR 0011 and the v2 design do not remove the deprecated client-level `beginTransaction()`, `commit()` and `rollback()`, and the v2 mock keeps them; removing them is not on this checklist. [Issue #304](https://github.com/cubrid-lab/cubrid-client/issues/304) · [Current v2 mock](../tests/v2-api-mock/index.d.ts)
 
 Related design: [ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md), [v2 API design](design/v2-api.md), [compatibility evidence issue #300](https://github.com/cubrid-lab/cubrid-client/issues/300).
