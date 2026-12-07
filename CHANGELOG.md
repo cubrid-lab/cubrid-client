@@ -5,6 +5,20 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.0](https://github.com/cubrid-lab/cubrid-client/compare/v1.6.0...v1.7.0) (2026-12-07)
+
+
+### Features
+
+* preserve consumer date and module compatibility ([#338](https://github.com/cubrid-lab/cubrid-client/issues/338)) ([1476670](https://github.com/cubrid-lab/cubrid-client/commit/14766707ced57606d5bf2a3c0af86588b79c36f3)), closes [#339](https://github.com/cubrid-lab/cubrid-client/issues/339) [#340](https://github.com/cubrid-lab/cubrid-client/issues/340) [#341](https://github.com/cubrid-lab/cubrid-client/issues/341) [#342](https://github.com/cubrid-lab/cubrid-client/issues/342) [#343](https://github.com/cubrid-lab/cubrid-client/issues/343)
+
+
+### Bug Fixes
+
+* normalize and bracket IPv6 hosts ([1476670](https://github.com/cubrid-lab/cubrid-client/commit/14766707ced57606d5bf2a3c0af86588b79c36f3))
+* preserve local DATETIME fields across daylight-saving rule changes ([1476670](https://github.com/cubrid-lab/cubrid-client/commit/14766707ced57606d5bf2a3c0af86588b79c36f3))
+* resolve CommonJS and ESM declarations through package exports ([1476670](https://github.com/cubrid-lab/cubrid-client/commit/14766707ced57606d5bf2a3c0af86588b79c36f3))
+
 ## [1.6.0](https://github.com/cubrid-lab/cubrid-client/compare/v1.5.0...v1.6.0) (2026-11-22)
 
 
