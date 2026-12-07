@@ -1103,13 +1103,13 @@ test("-199: executeMany() is false when rolled back, never also true, and true w
   );
 });
 
-test("-199: executeMany() whose COMMIT was answered with an error is true when its ROLLBACK is refused too", async () => {
+test("executeMany() whose COMMIT was answered with another error is true when its ROLLBACK is refused too", async () => {
   await withCas(
     [
       [
         PREPARE_TWO_MARKERS,
         hex(EXECUTE_ARRAY_FRAMES.insertTwo),
-        serverError(-111, "Server down"),
+        serverError(-1, "commit refused"),
         OK,
         serverError(-224, "No connection"),
       ],
@@ -1126,7 +1126,7 @@ test("-199: executeMany() whose COMMIT was answered with an error is true when i
         );
         // COMMIT was sent, so the batch may be committed whatever ROLLBACK says.
         assertOutcome(error, true);
-        assert.equal((error as CubridErrorDetails).code, -111);
+        assert.equal((error as CubridErrorDetails).code, -1);
 
         await client.query(STATEMENT("next"));
         assert.deepEqual(cas.requests, [
@@ -1141,6 +1141,220 @@ test("-199: executeMany() whose COMMIT was answered with an error is true when i
         ]);
       } finally {
         await client.close();
+      }
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// -111: the CAS lost cub_server during the request, reported once its client
+// library aborted its side of the transaction (#365)
+// ---------------------------------------------------------------------------
+
+/**
+ * ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED. A live 11.2 and 11.4 CAS answered an
+ * autocommit INSERT with it during `cubrid server restart`, and the row was committed.
+ */
+const SERVER_DOWN = serverError(-111, "Server down, transaction aborted");
+
+function assertServerDown(error: unknown, outcomeUnknown: boolean): void {
+  assertOutcome(error, outcomeUnknown);
+  const details = error as CubridErrorDetails;
+  assert.equal(details.code, -111, error.message);
+  assert.equal(details.kind, "connection-lost", error.message);
+}
+
+/** SECOND_SET_LOST with -111 in place of -199. */
+const SECOND_SET_DOWN = hex(
+  "0000000000000002000000010000000000000000fffffffeffffff91000000056c6f737400fffffffe",
+);
+
+const COMMIT_DOWN: Step[] = [INSERT_OK, OK, SERVER_DOWN];
+
+test("-111: a COMMIT answered with it is true, and so are rollback(), transaction() and a scope", async () => {
+  await withCas([COMMIT_DOWN, COMMIT_DOWN, COMMIT_DOWN, [INSERT_OK, OK]], async (cas) => {
+    const client = clientFor(cas.port);
+    try {
+      await client.beginTransaction();
+      await client.query(STATEMENT("manual"));
+      const commit = await failure(client.commit());
+      assert.ok(commit instanceof TransactionError);
+      assertServerDown(commit, true);
+      // Ended like a lost COMMIT reply: the session is dropped and the outcome stays unknown.
+      assertOutcome(await failure(client.rollback()), true);
+
+      const caught = await failure(
+        client.transaction(async (tx) => {
+          await tx.query(STATEMENT("callback"));
+        }),
+      );
+      assert.ok(caught instanceof TransactionError);
+      assertServerDown(caught, true);
+
+      const scope = await client.beginTransactionScope();
+      await scope.query(STATEMENT("scoped"));
+      assertServerDown(await failure(scope.commit()), true);
+      assertOutcome(await failure(scope.rollback()), true);
+
+      await client.query(STATEMENT("next"));
+      assert.deepEqual(cas.requests, [
+        SENT_UP_TO_COMMIT,
+        SENT_UP_TO_COMMIT,
+        SENT_UP_TO_COMMIT,
+        [CASFunctionCode.PREPARE_AND_EXECUTE, CASFunctionCode.CLOSE_REQ_HANDLE],
+      ]);
+      assert.equal(cas.sent("manual"), 1);
+      assert.equal(cas.sent("callback"), 1);
+      assert.equal(cas.sent("scoped"), 1);
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+test("-111: an autocommit statement or stream is true when it answered the statement itself", async () => {
+  await withCas([[SERVER_DOWN], [SERVER_DOWN], [INSERT_OK, OK]], async (cas) => {
+    const client = clientFor(cas.port);
+    try {
+      assertServerDown(await failure(client.query(STATEMENT("plain"))), true);
+      assertServerDown(
+        await failure(
+          (async () => {
+            for await (const _row of client.stream(STATEMENT("streamed"))) {
+              // never reached
+            }
+          })(),
+        ),
+        true,
+      );
+      // Each dropped its session as a lost reply does, so the next statement opens a new one.
+      await client.query(STATEMENT("next"));
+      assert.deepEqual(cas.requests, [
+        [CASFunctionCode.PREPARE_AND_EXECUTE],
+        [CASFunctionCode.PREPARE_AND_EXECUTE],
+        [CASFunctionCode.PREPARE_AND_EXECUTE, CASFunctionCode.CLOSE_REQ_HANDLE],
+      ]);
+      assert.equal(cas.sent("plain"), 1);
+      assert.equal(cas.sent("streamed"), 1);
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+test("-111: executePrepared() is false when it answered EXECUTE, true when it answered the deferred COMMIT", async () => {
+  await withCas(
+    [
+      [PREPARE_ONE_MARKER, SERVER_DOWN],
+      [PREPARE_ONE_MARKER, EXECUTE_ONE_ROW, NO_INSERT_ID, SERVER_DOWN],
+    ],
+    async (cas) => {
+      const rolledBack = clientFor(cas.port);
+      const committing = clientFor(cas.port);
+      try {
+        // Run without the autocommit flag, then rolled back: nothing can have been committed.
+        assertServerDown(await failure(rolledBack.executePrepared(ONE_MARKER, [1])), false);
+        assertServerDown(await failure(committing.executePrepared(ONE_MARKER, [2])), true);
+        assert.deepEqual(cas.requests, [
+          [
+            CASFunctionCode.PREPARE,
+            CASFunctionCode.EXECUTE,
+            CASFunctionCode.CLOSE_REQ_HANDLE,
+            CASFunctionCode.END_TRAN,
+          ],
+          // The session was dropped after the COMMIT, so nothing followed it.
+          [
+            CASFunctionCode.PREPARE,
+            CASFunctionCode.EXECUTE,
+            CASFunctionCode.GET_LAST_INSERT_ID,
+            CASFunctionCode.END_TRAN,
+          ],
+        ]);
+      } finally {
+        await rolledBack.close();
+        await committing.close();
+      }
+    },
+  );
+});
+
+test("-111: executeMany() is false when it answered EXECUTE_ARRAY, true when the COMMIT got it", async () => {
+  await withCas(
+    [
+      [PREPARE_TWO_MARKERS, SERVER_DOWN],
+      [PREPARE_TWO_MARKERS, SECOND_SET_DOWN, OK, OK],
+      [PREPARE_TWO_MARKERS, hex(EXECUTE_ARRAY_FRAMES.insertTwo), SERVER_DOWN],
+    ],
+    async (cas) => {
+      const clients = [clientFor(cas.port), clientFor(cas.port), clientFor(cas.port)] as const;
+      const sql = "INSERT INTO c_em (id, v) VALUES (?, ?)";
+      const sets = [
+        [4, "d"],
+        [5, "e"],
+      ];
+      try {
+        assertServerDown(await failure(clients[0].executeMany(sql, sets)), false);
+
+        const set = await failure(clients[1].executeMany(sql, sets));
+        assertServerDown(set, false);
+        assert.equal((set as QueryError).batch?.rolledBack, true);
+
+        const commit = await failure(clients[2].executeMany(sql, sets));
+        assertServerDown(commit, true);
+        assert.equal((commit as QueryError).batch, undefined);
+
+        assert.deepEqual(cas.requests, [
+          [
+            CASFunctionCode.PREPARE,
+            CASFunctionCode.EXECUTE_ARRAY,
+            CASFunctionCode.CLOSE_REQ_HANDLE,
+            CASFunctionCode.END_TRAN,
+          ],
+          [
+            CASFunctionCode.PREPARE,
+            CASFunctionCode.EXECUTE_ARRAY,
+            CASFunctionCode.CLOSE_REQ_HANDLE,
+            CASFunctionCode.END_TRAN,
+          ],
+          [CASFunctionCode.PREPARE, CASFunctionCode.EXECUTE_ARRAY, CASFunctionCode.END_TRAN],
+        ]);
+      } finally {
+        for (const client of clients) {
+          await client.close();
+        }
+      }
+    },
+  );
+});
+
+test("-111: a statement inside a transaction, or a request before the statement ran, is false", async () => {
+  await withCas(
+    [
+      [INSERT_OK, OK, SERVER_DOWN],
+      [SERVER_DOWN, OK],
+    ],
+    async (cas) => {
+      const inTransaction = clientFor(cas.port);
+      const prepared = clientFor(cas.port);
+      try {
+        await inTransaction.beginTransaction();
+        await inTransaction.query(STATEMENT("kept"));
+        // Sent without the autocommit flag: it cannot have committed anything.
+        assertServerDown(await failure(inTransaction.query(STATEMENT("lost"))), false);
+        // The PREPARE of executePrepared(): the statement never ran.
+        assertServerDown(await failure(prepared.executePrepared(ONE_MARKER, [1])), false);
+        assert.deepEqual(cas.requests, [
+          [
+            CASFunctionCode.PREPARE_AND_EXECUTE,
+            CASFunctionCode.CLOSE_REQ_HANDLE,
+            CASFunctionCode.PREPARE_AND_EXECUTE,
+          ],
+          [CASFunctionCode.PREPARE, CASFunctionCode.END_TRAN],
+        ]);
+      } finally {
+        await inTransaction.rollback().catch(() => undefined);
+        await inTransaction.close();
+        await prepared.close();
       }
     },
   );

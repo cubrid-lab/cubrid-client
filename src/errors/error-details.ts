@@ -14,8 +14,8 @@
  * - `authentication`: the broker refused the user or password.
  * - `connection-lost`: the connection went away, or the server process died or
  *   restarted and took the transaction with it. Without a `code`, the outcome of
- *   a request in flight is unknown. With `-111` or `-224` the CAS replied with a
- *   database server error, so the request is not in doubt. With `-199` the CAS
+ *   a request in flight is unknown. With `-224` the CAS replied with a database
+ *   server error, so the request is not in doubt. With `-199` or `-111` the CAS
  *   lost the server during the request: only a COMMIT, or an autocommit
  *   statement's own commit, is in doubt; see `outcomeUnknown`.
  * - `read-timeout`: the client gave up waiting, see `ReadTimeoutError`.
