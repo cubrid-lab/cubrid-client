@@ -25,13 +25,17 @@ record and the scope of the live evidence available at the time.
 
 ## 2.0 design
 
-The [2.0 API design](docs/design/v2-api.md) is under review. The
-[interface review](docs/V2_INTERFACE_REVIEW.md) tracks the downstream
-compatibility, live broker, packaging, and migration evidence needed before
-implementation and release. The proposals include a unified `binding` option,
-a `cubrid-client/driver` subpath, a UTC temporal default, and a possible Node.js
-minimum increase. Review the [1.x compatibility policy](#compatibility-and-release-policy)
-for the current contract.
+No 2.0 is planned now (maintainer decision, 2026-12-07, recorded in
+[ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07)).
+The `*Prepared` methods are not removed and the driver interface does not move to
+a `cubrid-client/driver` subpath. A future major is limited to real default
+changes, such as the UTC temporal default
+([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md)), each with its own
+ADR. A possible Node.js minimum increase is not decided. The
+[2.0 API design](docs/design/v2-api.md) and the
+[interface review](docs/V2_INTERFACE_REVIEW.md) are kept as records. Review the
+[1.x compatibility policy](#compatibility-and-release-policy) for the current
+contract.
 
 ## Correctness and evidence before broad feature expansion
 
@@ -61,9 +65,10 @@ Reading DATE, TIME, TIMESTAMP and DATETIME as UTC by default (`timezone: "utc"`)
 is a 2.0 candidate ([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md),
 [#250](https://github.com/cubrid-lab/cubrid-client/issues/250)); every 1.x release
 keeps the `"local"` default. Replacing the `*Prepared` method variants with one
-`binding` option and moving the driver interface to `cubrid-client/driver` is a
-2.0 proposal ([ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md),
-[#249](https://github.com/cubrid-lab/cubrid-client/issues/249)); 1.x keeps both.
+`binding` option and moving the driver interface to `cubrid-client/driver` was
+proposed for 2.0 and not adopted on 2026-12-07
+([ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md),
+[#249](https://github.com/cubrid-lab/cubrid-client/issues/249)); both stay.
 
 See the [TypeScript type mapping](docs/TYPES.md) and
 [release process](docs/RELEASE_PROCESS.md).

@@ -16,7 +16,7 @@ ADRs preserve **why** a consequential technical or release decision was made, th
 | [0008](0008-pool-reuse-invariant.md) | A pooled connection is reused only when its session is clean | Proposed |
 | [0009](0009-unobserved-statement-failures-roll-back.md) | A failed statement nothing observed rolls a transaction back, whenever it failed | Proposed |
 | [0010](0010-utc-temporal-default-in-2-0.md) | Read plain date and time values as UTC by default in 2.0; keep `"local"` for all of 1.x | Proposed (2.0 planning; no 1.x change) |
-| [0011](0011-v2-binding-option-and-driver-subpath.md) | Choose literal or prepared binding with one `binding` option instead of `*Prepared` methods, offer prepared streaming through it, and move the driver SPI to `cubrid-client/driver` in 2.0 | Proposed (2.0 planning; no 1.x change) |
+| [0011](0011-v2-binding-option-and-driver-subpath.md) | Choose literal or prepared binding with one `binding` option instead of `*Prepared` methods, offer prepared streaming through it, and move the driver SPI to `cubrid-client/driver` in 2.0 | Rejected in part (2026-12-07): the `*Prepared` methods stay, the SPI does not move, no 2.0 now; prepared streaming shipped in 1.5.0 |
 
 The Node.js driver already has an established release process; these proposals record the rules without changing it.
 
@@ -26,6 +26,7 @@ The Node.js driver already has an established release process; these proposals r
 - **Accepted:** a maintainer explicitly approves the decision in a reviewed PR, with required final-head checks. Record the acceptance PR/date by editing status and the decision record, not by guessing the reviewer.
 - **Superseded:** a new numbered ADR accepts a different decision and links back to this one. Keep historic records; do not silently rewrite the reasoning to match a later implementation.
 - **Rejected:** retained for traceability when the chosen alternative is not adopted.
+- **Rejected in part:** a maintainer does not adopt some of the record's decisions. The status line and the decision record name those parts; the status says nothing about accepting the rest.
 
 Create a monotonically numbered `NNNN-plain-language-topic.md` file for a **material choice** (release contract, compatibility boundary, storage/transaction model, migration policy). Do not write one for every trivial code refactor or test case. Required headings: **Status, Context, Decision, Alternatives considered, Consequences and trade-offs, Verification / acceptance criteria, References**. Explain observable impact rather than using opaque tracking identifiers as the title. Link specific source code, tests, ADRs or issues.
 
