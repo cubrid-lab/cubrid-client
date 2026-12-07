@@ -585,6 +585,11 @@ export class CubridPool
     return this.config.timezone ?? "local";
   }
 
+  /** Advertises the `isolationLevel` option when using the built-in `transaction()` method. */
+  get supportsTransactionIsolation(): boolean {
+    return this.transaction === builtinTransaction;
+  }
+
   /**
    * Run a statement on a leased connection and return its rows. See
    * {@link QueryOptions}, and {@link ArrayRowOptions} for `rowMode: "array"`.
@@ -1526,3 +1531,5 @@ export class CubridPool
     return { host: this.config.host, port: this.config.port, database: this.config.database };
   }
 }
+
+const builtinTransaction = CubridPool.prototype.transaction;

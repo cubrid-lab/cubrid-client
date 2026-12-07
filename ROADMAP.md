@@ -1,34 +1,37 @@
 # Roadmap
 
-Updated: 2026-11-06. This is the plan for the **TypeScript/Node.js**
-`cubrid-client` package. Issues are a work queue; the version labels below
-are **targets, not a promise that the changes have shipped**.
+Updated 2026-11-29. This roadmap covers the TypeScript/Node.js
+`cubrid-client` package.
 
-## Release status: 1.2.0 tagged, not on npm
+## Current release
 
-The release has two independent states, which must not be conflated:
+The [npm package page](https://www.npmjs.com/package/cubrid-client) is the
+source of truth for the published version: its `latest` tag is the current
+release (`npm view cubrid-client version`). When this roadmap was updated on
+2026-11-29, `latest` was 1.6.0. The [GitHub releases](https://github.com/cubrid-lab/cubrid-client/releases)
+and the [release notes](docs/releases/README.md) describe each version. See the
+[changelog](CHANGELOG.md) for shipped changes and the
+[support matrix](docs/SUPPORT_MATRIX.md) for live CUBRID evidence and its scope.
 
-- **GitHub:** [Release Please PR #123](https://github.com/cubrid-lab/cubrid-client/pull/123)
-  was merged and [GitHub Release v1.2.0](https://github.com/cubrid-lab/cubrid-client/releases/tag/v1.2.0)
-  exists (published 2026-11-07).
-- **npm:** as of 2026-11-07 the registry still serves `1.1.0` as `latest`
-  (`npm view cubrid-client version`). The
-  [publish run](https://github.com/cubrid-lab/cubrid-client/actions/runs/42315470123)
-  for v1.2.0 passed its pre-publish validation jobs but its "Publish to npm"
-  step failed. Do not treat 1.2.0 as installable from npm until the registry
-  shows it.
+### Release history
 
-Many fixes have merged to `main` after the v1.2.0 tag and are unreleased.
-The open Release Please PR [#176](https://github.com/cubrid-lab/cubrid-client/pull/176)
-proposes 1.3.0, and [#189](https://github.com/cubrid-lab/cubrid-client/issues/189)
-tracks verifying npm publication before the next release is proposed. The
-[release validation](https://github.com/cubrid-lab/cubrid-client/issues/106)
-record is [docs/RELEASE_DECISION.md](docs/RELEASE_DECISION.md).
+GitHub published [v1.2.0](https://github.com/cubrid-lab/cubrid-client/releases/tag/v1.2.0)
+on 2026-11-07, but the
+[initial npm publish attempt](https://github.com/cubrid-lab/cubrid-client/actions/runs/42315470123)
+that day (2026-11-07, 00:02 UTC) failed at its `Publish to npm` step, so npm
+still served 1.1.0. Trusted Publishing later published 1.2.0 and 1.3.0 to npm.
+The [release decision](docs/RELEASE_DECISION.md) preserves the original sign-off
+record and the scope of the live evidence available at the time.
 
-A successful offline Node.js matrix is **not** evidence of live CAS protocol
-compatibility. The known type, fetch, transaction and LOB limitations must be
-reviewed and disclosed; use a limited-scope hotfix path only if the maintainers
-record the exact live smoke evidence and conditions in [#120](https://github.com/cubrid-lab/cubrid-client/issues/120).
+## 2.0 design
+
+The [2.0 API design](docs/design/v2-api.md) is under review. The
+[interface review](docs/V2_INTERFACE_REVIEW.md) tracks the downstream
+compatibility, live broker, packaging, and migration evidence needed before
+implementation and release. The proposals include a unified `binding` option,
+a `cubrid-client/driver` subpath, a UTC temporal default, and a possible Node.js
+minimum increase. Review the [1.x compatibility policy](#compatibility-and-release-policy)
+for the current contract.
 
 ## Correctness and evidence before broad feature expansion
 
@@ -46,26 +49,6 @@ Safety fixes can be merged after reviews and CI even when broader live matrix
 work remains open; they are **not release approval**. Record which acceptance
 criteria are verified and which are still pending real broker tests.
 
-## Proposed incremental public features (after correctness)
-
-- Query/DML metadata and optional server-side binding:
-  [#84](https://github.com/cubrid-lab/cubrid-client/issues/84),
-  [#88](https://github.com/cubrid-lab/cubrid-client/issues/88),
-  [#85](https://github.com/cubrid-lab/cubrid-client/issues/85).
-- Verified LOB writes through `blob()` and `clob()` on the prepared methods:
-  [#103](https://github.com/cubrid-lab/cubrid-client/issues/103). Batches with
-  LOBs, a separate `createLob()` and a write-side size limit are not included.
-- Transaction configuration and server version:
-  [#91](https://github.com/cubrid-lab/cubrid-client/issues/91),
-  [#102](https://github.com/cubrid-lab/cubrid-client/issues/102).
-- Pooling, batching and streaming after handle ownership and lifecycle testing:
-  [#92](https://github.com/cubrid-lab/cubrid-client/issues/92) (`createPool()`; reuse
-  rule in [ADR 0008](docs/adr/0008-pool-reuse-invariant.md)),
-  [#86](https://github.com/cubrid-lab/cubrid-client/issues/86).
-- Schema introspection for tables, columns, primary keys and indexes
-  ([#94](https://github.com/cubrid-lab/cubrid-client/issues/94)) reads the
-  catalog views; migration diff and DDL generation stay out of scope.
-
 ## Compatibility and release policy
 
 The current npm runtime contract is `node >=18` (CI tests Node 18, 20, 22, 24
@@ -82,7 +65,5 @@ keeps the `"local"` default. Replacing the `*Prepared` method variants with one
 2.0 proposal ([ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md),
 [#249](https://github.com/cubrid-lab/cubrid-client/issues/249)); 1.x keeps both.
 
-See the [TypeScript type mapping](docs/TYPES.md),
-[verified support matrix](docs/SUPPORT_MATRIX.md) and
-[release process](docs/RELEASE_PROCESS.md). Do not claim all features in this
-roadmap are implemented or production-ready.
+See the [TypeScript type mapping](docs/TYPES.md) and
+[release process](docs/RELEASE_PROCESS.md).

@@ -118,6 +118,8 @@ function checkPack() {
         ...code.matchAll(/\b(?:from|import|require)\s*\(?\s*["']([^"']+)["']/g),
       ].map((m) => m[1]);
       for (const spec of new Set(specifiers)) {
+        // dist/index.d.ts re-exports the CommonJS declarations (share-declarations.mjs).
+        if (file === "dist/index.d.ts" && spec === "./index.cjs") continue;
         if (!BUILTINS.has(spec)) problems.push(`${file}: imports ${spec}, not a Node built-in`);
       }
       if (/^dist\/index\.c?js$/.test(file)) {

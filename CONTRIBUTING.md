@@ -189,15 +189,21 @@ an exported TypeScript type, Promise contract, Node.js runtime requirement, or
 package entrypoint. The baseline diff is a reviewer aid, not SemVer approval.
 
 
-The published surface is the built `dist/index.d.ts` (and the identical
-`dist/index.d.cts`), generated from `src/index.ts`. The reviewed copy of it is
-committed as `api/index.d.ts`. CI (the Node 22 lane) runs `npm run api:check`
-after the build and fails if the generated declarations differ from that file,
-so changed public exports and types require explicit review. Private class members are not public API.
+The package exports `dist/index.d.cts` for CommonJS consumers and
+`dist/index.d.ts` for ESM consumers. The CommonJS file holds the declarations
+generated from `src/index.ts`; `npm run build` reduces `dist/index.d.ts` to
+`export * from "./index.cjs"`, so both formats share one declaration of each
+class and a client created in a `.cts` file is assignable where a `.mts` file
+names `CubridClient`, and the reverse. The reviewed copy is committed as
+`api/index.d.ts`. CI (the Node 22 lane) checks the generated declarations
+against that file and compiles standalone `.mts`, `.cts` and mixed-format
+consumers against the packed npm artifact using TypeScript's NodeNext
+resolution. Private class members are not public API.
 
 ```bash
 npm run build
-npm run api:check    # compare dist/index.d.ts with api/index.d.ts
+npm run api:check    # compare declarations with api/index.d.ts
+npm run types:packed # compile consumers against the package exports
 npm run api:update   # build, then rewrite api/index.d.ts
 ```
 

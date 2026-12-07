@@ -358,24 +358,25 @@ test("destroy() stops a connect waiting between retries, and no attempt follows"
   }
 });
 
-test("destroy() stops a TCP connect that has not completed", async () => {
-  // TEST-NET-1 (RFC 5737) drops packets, so the connect would wait for its limit.
-  const cas = new CASConnection({
-    ...CONFIG,
-    host: "192.0.2.1",
-    port: 33000,
-    connectionTimeout: 0,
+test("destroy() stops a TCP connect that has not completed", { timeout: PROMPT_MS }, async (t) => {
+  // Signal the connect attempt without emitting a connect, error or timeout event.
+  const attempted = new Promise<NetSocket>((resolve) => {
+    t.mock.method(NetSocket.prototype, "connect", function (this: NetSocket) {
+      resolve(this);
+      return this;
+    });
   });
-  const connecting = outcome(cas.connect());
-  await new Promise((resolve) => setTimeout(resolve, 50));
 
-  destroyStarted = Date.now();
+  const cas = new CASConnection({ ...CONFIG, connectionTimeout: 0 });
+  const connecting = assert.rejects(cas.connect(), ConnectionLostError);
+  const socket = await attempted;
+  assert.equal(socket.destroyed, false);
+
   cas.destroy();
 
-  const settled = await connecting;
-  assert.ok(settled.ms < PROMPT_MS, `connect settled after ${settled.ms}ms`);
-  // A connect that failed at once on this host (no route) is fine too; it must not hang.
-  assert.ok(settled.error instanceof Error);
+  await connecting;
+  assert.equal(socket.destroyed, true);
+  assert.equal(cas.isConnected, false);
 });
 
 // ---------------------------------------------------------------------------

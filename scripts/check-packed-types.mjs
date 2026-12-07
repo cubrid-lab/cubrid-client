@@ -15,8 +15,9 @@
 //            still exactly Buffer and AbortSignal.
 //
 // The downstream consumer fixtures (tests/consumer-fixtures/, #300) are also
-// compiled against the packed package, once resolving "cubrid-client" through
-// package.json (ESM, dist/index.d.ts) and once mapped to dist/index.d.cts (CJS).
+// compiled as .mts and .cts consumers under NodeNext. Both resolve the
+// package root through the packed package's conditional exports. The
+// mixed-format consumer passes clients and pools between .cts and .mts files.
 //
 // Network-free: the tarball has no dependencies and @types/node comes from this
 // repository's node_modules. Exits 1 if any consumer fails to compile.
@@ -173,12 +174,64 @@ const FIXTURES = Object.fromEntries(
       ),
     ]),
 );
-for (const [esm, paths] of [
-  ["fixtures-esm", undefined],
-  ["fixtures-cjs", { "cubrid-client": ["./node_modules/cubrid-client/dist/index.d.cts"] }],
+for (const [name, extension, declaration] of [
+  ["fixtures-esm", ".mts", "index.d.ts"],
+  ["fixtures-cjs", ".cts", "index.d.cts"],
 ]) {
-  CONSUMERS[esm] = { lib: ["es2022"], types: ["node"], files: FIXTURES, paths };
+  const files = Object.fromEntries(
+    Object.entries(FIXTURES).map(([file, source]) => [file.replace(/\.ts$/, extension), source]),
+  );
+  if (extension === ".cts") {
+    files["require.cts"] = `import cubrid = require("cubrid-client");
+const client: cubrid.CubridClient = cubrid.createClient({
+  host: "localhost",
+  database: "demodb",
+  user: "dba",
+});
+void client;
+`;
+  }
+  CONSUMERS[name] = {
+    lib: ["es2022"],
+    types: ["node"],
+    files,
+    resolution: "nodenext",
+    declaration,
+  };
 }
+
+// A "type": "module" project that mixes formats: a client or pool created by
+// one format must be accepted where the other format names its type. The class
+// declarations have private members, so this fails if index.d.ts and
+// index.d.cts declare the classes separately.
+CONSUMERS["mixed-format"] = {
+  lib: ["es2022"],
+  types: ["node"],
+  resolution: "nodenext",
+  files: {
+    "helper.cts": `import type { CubridClient, CubridPool } from "cubrid-client";
+import cubrid = require("cubrid-client");
+export function ping(db: CubridClient): void {
+  void db;
+}
+export function pingPool(pool: CubridPool): void {
+  void pool;
+}
+export const cjsClient = cubrid.createClient({ host: "localhost", database: "demodb", user: "dba" });
+export const cjsPool = cubrid.createPool({ host: "localhost", database: "demodb", user: "dba" });
+`,
+    "main.mts": `import { createClient, createPool, type CubridClient, type CubridPool } from "cubrid-client";
+import { cjsClient, cjsPool, ping, pingPool } from "./helper.cjs";
+// ESM values where CommonJS names the type.
+ping(createClient({ host: "localhost", database: "demodb", user: "dba" }));
+pingPool(createPool({ host: "localhost", database: "demodb", user: "dba" }));
+// CommonJS values where ESM names the type.
+const client: CubridClient = cjsClient;
+const pool: CubridPool = cjsPool;
+void [client, pool];
+`,
+  },
+};
 
 function pack(dest) {
   const [packed] = JSON.parse(
@@ -195,7 +248,8 @@ const tmp = mkdtempSync(join(tmpdir(), "packed-types-"));
 let failed = false;
 try {
   const pkg = pack(tmp);
-  for (const [name, { lib, types, source, files, paths }] of Object.entries(CONSUMERS)) {
+  for (const [name, consumer] of Object.entries(CONSUMERS)) {
+    const { lib, types, source, files, resolution = "bundler", declaration } = consumer;
     const dir = join(tmp, name);
     mkdirSync(join(dir, "node_modules"), { recursive: true });
     execFileSync("cp", ["-R", pkg, join(dir, "node_modules", "cubrid-client")]);
@@ -208,37 +262,47 @@ try {
           compilerOptions: {
             target: "es2022",
             lib,
-            module: "esnext",
-            moduleResolution: "bundler",
+            module: resolution === "nodenext" ? "nodenext" : "esnext",
+            moduleResolution: resolution,
             strict: true,
             exactOptionalPropertyTypes: true,
             noEmit: true,
             skipLibCheck: false,
             types,
             typeRoots: types.length > 0 ? [NODE_TYPES] : [],
-            ...(paths ? { paths } : {}),
           },
-          // Both published declaration files are checked under skipLibCheck: false.
-          // package.json resolves both import and require to index.d.ts; api:check
-          // keeps index.d.cts identical to it.
-          files: [
-            ...Object.keys(sources),
-            "node_modules/cubrid-client/dist/index.d.ts",
-            "node_modules/cubrid-client/dist/index.d.cts",
-          ],
+          files: Object.keys(sources),
         },
         null,
         2,
       ),
     );
     const result = spawnSync(process.execPath, [TSC, "-p", dir], { encoding: "utf8" });
-    if (result.status === 0) {
-      console.log(`ok: ${name} consumer compiles (lib ${lib.join(", ")}; types [${types}])`);
-    } else {
+    if (result.status !== 0) {
       failed = true;
       console.error(`FAIL: ${name} consumer (lib ${lib.join(", ")}; types [${types}])`);
       console.error(result.stdout || result.stderr);
+      continue;
     }
+    if (declaration) {
+      // Newer NodeNext versions can require ESM. Verify which file TypeScript
+      // actually sees even if it accepts the wrong module format.
+      const expected = join(dir, "node_modules", "cubrid-client", "dist", declaration);
+      const resolved = execFileSync(process.execPath, [TSC, "-p", dir, "--listFilesOnly"], {
+        encoding: "utf8",
+      }).split(/\r?\n/);
+      // The ESM entry re-exports index.d.cts, so a CommonJS consumer that wrongly
+      // resolves index.d.ts would list both files.
+      const esmEntry = join(dir, "node_modules", "cubrid-client", "dist", "index.d.ts");
+      const wrongEntry = declaration === "index.d.cts" && resolved.includes(esmEntry);
+      if (!resolved.includes(expected) || wrongEntry) {
+        failed = true;
+        console.error(`FAIL: ${name} consumer did not resolve dist/${declaration}`);
+        continue;
+      }
+    }
+    const entry = declaration ? ` via dist/${declaration}` : "";
+    console.log(`ok: ${name} consumer compiles${entry} (lib ${lib.join(", ")}; types [${types}])`);
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

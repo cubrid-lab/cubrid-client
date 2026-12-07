@@ -2713,6 +2713,19 @@ test("transaction() applies its options on its own connection before the transac
   const connections = [shared, dedicated];
   const client = createClient(baseOptions({ connectionFactory: () => connections.shift()! }));
 
+  assert.equal(client.supportsTransactionIsolation, true);
+  const wrapper = Object.create(client) as CubridClient;
+  wrapper.transaction = (callback) => client.transaction(callback);
+  assert.equal(wrapper.supportsTransactionIsolation, false);
+  const originalTransaction = CubridClient.prototype.transaction;
+  try {
+    CubridClient.prototype.transaction = () => {
+      throw new Error("replacement transaction");
+    };
+    assert.equal(client.supportsTransactionIsolation, false);
+  } finally {
+    CubridClient.prototype.transaction = originalTransaction;
+  }
   await client.query("SELECT 1");
   await client.transaction(async (tx) => tx.query("SELECT 2"), { isolationLevel: "serializable" });
 
