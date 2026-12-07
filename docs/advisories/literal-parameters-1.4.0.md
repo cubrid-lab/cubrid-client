@@ -138,8 +138,8 @@ explicitly: it is not a drop-in replacement (see the
 - Known issue in 1.3.0 through 1.6.0: local-time decoding (the default) can shift
   a valid `DATETIME` or `TIMESTAMP` by the daylight-saving gap, for example
   `2024-04-02 02:30:00` is read as `03:30:00` under `TZ=America/New_York`; `DATE`
-  and `TIME` values can shift the same way in zones whose daylight-saving
-  transition happens at midnight
+  values can shift the same way in zones whose daylight-saving transition
+  happens at midnight
   ([#339](https://github.com/cubrid-lab/cubrid-client/issues/339)). It is fixed on
   `main`, planned for 1.7.0.
 
