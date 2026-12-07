@@ -156,7 +156,7 @@ await db.transaction(async (tx) => tx.timezone); // "utc"
 readonly supportsTransactionIsolation: boolean
 ```
 
-Adapters can read this capability on `CubridClient` and [`CubridPool`](#cubridpool) to detect support for the `isolationLevel` option of [`transaction()`](#transactiontcallback-options), including when the driver is bundled separately. The getter returns `true` when the instance uses the built-in `transaction()` method and `false` when that method is replaced. A custom connection factory still needs connections that implement `ConnectionLike.setTransactionOptions()` to apply the option.
+Adapters can read this capability on `CubridClient` and [`CubridPool`](#cubridpool) to detect support for the `isolationLevel` option of [`transaction()`](#transactiontcallback-options), including when the driver is bundled separately. The getter returns `true` when the instance uses the built-in `transaction()` method and `false` when that method is replaced. Because it compares `transaction` with the built-in method, it also reports `false` when instrumentation (for example tracing that wraps `transaction()` on the instance or on the class prototype) or a subclass that overrides `transaction()` replaces the method, even if the replacement forwards `isolationLevel`. A subclass that does not override `transaction()` still reports `true`. A custom connection factory still needs connections that implement `ConnectionLike.setTransactionOptions()` to apply the option.
 
 ### Methods
 

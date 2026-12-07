@@ -16,7 +16,8 @@
 //
 // The downstream consumer fixtures (tests/consumer-fixtures/, #300) are also
 // compiled as .mts and .cts consumers under NodeNext. Both resolve the
-// package root through the packed package's conditional exports.
+// package root through the packed package's conditional exports. The
+// mixed-format consumer passes clients and pools between .cts and .mts files.
 //
 // Network-free: the tarball has no dependencies and @types/node comes from this
 // repository's node_modules. Exits 1 if any consumer fails to compile.
@@ -198,6 +199,39 @@ void client;
     declaration,
   };
 }
+
+// A "type": "module" project that mixes formats: a client or pool created by
+// one format must be accepted where the other format names its type. The class
+// declarations have private members, so this fails if index.d.ts and
+// index.d.cts declare the classes separately.
+CONSUMERS["mixed-format"] = {
+  lib: ["es2022"],
+  types: ["node"],
+  resolution: "nodenext",
+  files: {
+    "helper.cts": `import type { CubridClient, CubridPool } from "cubrid-client";
+import cubrid = require("cubrid-client");
+export function ping(db: CubridClient): void {
+  void db;
+}
+export function pingPool(pool: CubridPool): void {
+  void pool;
+}
+export const cjsClient = cubrid.createClient({ host: "localhost", database: "demodb", user: "dba" });
+export const cjsPool = cubrid.createPool({ host: "localhost", database: "demodb", user: "dba" });
+`,
+    "main.mts": `import { createClient, createPool, type CubridClient, type CubridPool } from "cubrid-client";
+import { cjsClient, cjsPool, ping, pingPool } from "./helper.cjs";
+// ESM values where CommonJS names the type.
+ping(createClient({ host: "localhost", database: "demodb", user: "dba" }));
+pingPool(createPool({ host: "localhost", database: "demodb", user: "dba" }));
+// CommonJS values where ESM names the type.
+const client: CubridClient = cjsClient;
+const pool: CubridPool = cjsPool;
+void [client, pool];
+`,
+  },
+};
 
 function pack(dest) {
   const [packed] = JSON.parse(

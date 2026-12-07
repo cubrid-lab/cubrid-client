@@ -10,7 +10,7 @@
  *   Response: read 4-byte DATA_LENGTH, then read DATA_LENGTH + CAS_INFO bytes
  */
 
-import { Socket } from "node:net";
+import { isIPv6, Socket } from "node:net";
 import { type TLSSocket, connect as tlsConnect } from "node:tls";
 import { ConnectionLostError } from "../errors/internal-errors.js";
 import { ReadTimeoutError } from "../errors/read-timeout-error.js";
@@ -906,6 +906,7 @@ export class CASConnection {
       const socket = new Socket();
       this.track(socket);
       const timeout = this.config.connectionTimeout ?? DEFAULT_CONNECTION_TIMEOUT_MS;
+      const address = isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
 
       if (timeout > 0) {
         socket.setTimeout(timeout);
@@ -913,12 +914,12 @@ export class CASConnection {
 
       socket.once("error", (err) => {
         socket.destroy();
-        reject(new SocketConnectError(`Failed to connect to ${host}:${port}: ${err.message}`));
+        reject(new SocketConnectError(`Failed to connect to ${address}: ${err.message}`));
       });
 
       socket.once("timeout", () => {
         socket.destroy();
-        reject(new SocketConnectError(`Connection to ${host}:${port} timed out`));
+        reject(new SocketConnectError(`Connection to ${address} timed out`));
       });
 
       socket.connect(port, host, () => {

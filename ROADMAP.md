@@ -5,19 +5,22 @@ Updated 2026-11-29. This roadmap covers the TypeScript/Node.js
 
 ## Current release
 
-npm serves [`cubrid-client@1.6.0`](https://www.npmjs.com/package/cubrid-client/v/1.6.0)
-as `latest` as of 2026-11-29. The [v1.6.0 release notes](docs/releases/v1.6.0.md)
-describe the declaration fix for TypeScript consumers without `@types/node`.
-See the [changelog](CHANGELOG.md) for shipped changes and the
+The [npm package page](https://www.npmjs.com/package/cubrid-client) is the
+source of truth for the published version: its `latest` tag is the current
+release (`npm view cubrid-client version`). When this roadmap was updated on
+2026-11-29, `latest` was 1.6.0. The [GitHub releases](https://github.com/cubrid-lab/cubrid-client/releases)
+and the [release notes](docs/releases/README.md) describe each version. See the
+[changelog](CHANGELOG.md) for shipped changes and the
 [support matrix](docs/SUPPORT_MATRIX.md) for live CUBRID evidence and its scope.
 
 ### Release history
 
 GitHub published [v1.2.0](https://github.com/cubrid-lab/cubrid-client/releases/tag/v1.2.0)
-on 2026-11-07 while npm still served 1.1.0 after the
-[initial publish attempt](https://github.com/cubrid-lab/cubrid-client/actions/runs/42315470123)
-failed. Trusted Publishing later published 1.2.0 and 1.3.0 to npm. The
-[release decision](docs/RELEASE_DECISION.md) preserves the original sign-off
+on 2026-11-07, but the
+[initial npm publish attempt](https://github.com/cubrid-lab/cubrid-client/actions/runs/42315470123)
+that day (2026-11-07, 00:02 UTC) failed at its `Publish to npm` step, so npm
+still served 1.1.0. Trusted Publishing later published 1.2.0 and 1.3.0 to npm.
+The [release decision](docs/RELEASE_DECISION.md) preserves the original sign-off
 record and the scope of the live evidence available at the time.
 
 ## 2.0 design
