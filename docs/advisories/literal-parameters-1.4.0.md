@@ -1,8 +1,8 @@
 # Upgrade advisory: literal parameters before 1.4.0
 
-**Upgrade to `cubrid-client@1.4.0` or later.** In every version before 1.4.0,
-a negative number passed as a parameter right after a minus sign can silently
-return wrong values. In 0.2.0 through 1.3.0 it can also make a scoped `UPDATE`
+**Upgrade to the latest 1.x; 1.4.0 is the minimum.** In every version before
+1.4.0, a negative number passed as a parameter right after a minus sign can
+silently return wrong values. In 0.2.0 through 1.3.0 it can also make a scoped `UPDATE`
 change every row, or write wrong values.
 Version 1.4.0 fixes this ([#242](https://github.com/cubrid-lab/cubrid-client/issues/242),
 [#243](https://github.com/cubrid-lab/cubrid-client/issues/243), PR
@@ -96,9 +96,8 @@ come from.
 
 ## What to do
 
-1. Upgrade to `cubrid-client@1.4.0` or later. The
-   [1.4.0 release notes](../releases/v1.4.0.md) list the other behaviour
-   changes in that release.
+1. Upgrade to the latest 1.x release; `cubrid-client@1.4.0` is the minimum. See
+   [Upgrading from an older version](#upgrading-from-an-older-version).
 2. If you cannot upgrade yet, search your SQL for a `-` directly before `?`, and
    for `?` inside comments, or switch those statements to `executePrepared()` /
    `queryPrepared()` (1.3.0).
@@ -112,6 +111,29 @@ come from.
      which older versions sent as text such as `'[object Object]'`;
    - a double-quoted span containing a backslash, when it makes the placeholder
      positions ambiguous.
+
+## Upgrading from an older version
+
+Read the upgrade notes of each of these releases that you cross:
+[v1.0.0](../releases/v1.0.0.md#upgrade-notes),
+[v1.3.0](../releases/v1.3.0.md#upgrade-notes),
+[v1.4.0](../releases/v1.4.0.md#upgrade-notes),
+[v1.5.0](../releases/v1.5.0.md#upgrade-notes) and
+[v1.6.0](../releases/v1.6.0.md#upgrade-notes). The native driver described in the
+v1.0.0 notes is not in the npm `1.0.0` package, which still uses `node-cubrid`;
+on npm it arrives with 1.1.0.
+
+- From 1.2.0 or earlier, 1.3.0 also changes behaviour: unsupported values reject
+  instead of becoming `null` ([#177](https://github.com/cubrid-lab/cubrid-client/pull/177)),
+  zero dates reject ([#186](https://github.com/cubrid-lab/cubrid-client/pull/186)),
+  queries after `close()` reject ([#200](https://github.com/cubrid-lab/cubrid-client/pull/200))
+  and statements on one connection run one at a time
+  ([#169](https://github.com/cubrid-lab/cubrid-client/pull/169)).
+- Known issue in 1.3.0 through 1.6.0: local-time decoding (the default) can shift
+  a valid `DATETIME` by the daylight-saving gap, for example `2024-04-02 02:30:00`
+  is read as `03:30:00` under `TZ=America/New_York`
+  ([#339](https://github.com/cubrid-lab/cubrid-client/issues/339)). It is fixed on
+  `main` and not yet released.
 
 ## Verifying 1.4.0
 
@@ -131,12 +153,14 @@ maintainer with publish rights only after review (add `--otp=<code>` if the
 account uses two-factor authentication):
 
 ```sh
-npm deprecate 'cubrid-client@>=0.2.0 <1.4.0' 'Upgrade to >=1.4.0: a negative number after a minus sign in a parameter can drop a WHERE clause or give wrong values. See https://github.com/cubrid-lab/cubrid-client/blob/main/docs/advisories/literal-parameters-1.4.0.md'
-npm deprecate 'cubrid-client@0.1.0' 'Upgrade to >=1.4.0: a negative number after a minus sign in a parameter can give wrong SELECT values. See https://github.com/cubrid-lab/cubrid-client/blob/main/docs/advisories/literal-parameters-1.4.0.md'
+npm deprecate 'cubrid-client@>=0.2.0 <1.4.0' 'Upgrade to the latest 1.x (1.4.0 or later): a negative number after a minus sign in a parameter can drop a WHERE clause or give wrong values. See https://github.com/cubrid-lab/cubrid-client/blob/main/docs/advisories/literal-parameters-1.4.0.md'
+npm deprecate 'cubrid-client@0.1.0' 'Upgrade to the latest 1.x (1.4.0 or later): a negative number after a minus sign in a parameter can give wrong SELECT values. See https://github.com/cubrid-lab/cubrid-client/blob/main/docs/advisories/literal-parameters-1.4.0.md'
 ```
 
 0.1.0 gets its own message because it cannot run `UPDATE` or `DELETE`, so the
 `WHERE`-dropping cases do not apply to it.
-Check the result with `npm view cubrid-client@1.3.0 deprecated`. Deprecation
+Check the result with `npm view cubrid-client@0.1.0 deprecated` and
+`npm view cubrid-client@1.3.0 deprecated`, which should print the messages, and
+`npm view cubrid-client@1.4.0 deprecated`, which should print nothing. Deprecation
 makes `npm install` print a warning. It does not remove or change the published
 packages.

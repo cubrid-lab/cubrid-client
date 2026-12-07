@@ -4,7 +4,7 @@
 
 | Version | Status |
 |---------|--------|
-| 1.4.x   | ✅ Supported |
+| 1.4.0 and later 1.x (latest: 1.6.0) | ✅ Supported: use the latest release |
 | < 1.4   | ❌ Not Supported: upgrade, see the [literal-parameter advisory](docs/advisories/literal-parameters-1.4.0.md) |
 
 ## Advisories
