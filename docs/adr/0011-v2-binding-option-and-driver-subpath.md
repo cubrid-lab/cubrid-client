@@ -1,6 +1,6 @@
 # ADR 0011: Choose binding with one option and move the driver SPI to its own entry point in 2.0
 
-- **Status:** Rejected in part (maintainer decision, 2026-12-07): decision 1 (removing the `*Prepared` methods), decision 5 (moving the driver SPI to `cubrid-client/driver`) and the deprecation and removal steps of decision 6 are not adopted, and there is no 2.0 now. Decision 4 shipped in 1.5.0 and is unaffected. See [Maintainer decision (2026-12-07)](#maintainer-decision-2026-12-07)
+- **Status:** Rejected in part (maintainer decision, 2026-12-07, recorded in [#358](https://github.com/cubrid-lab/cubrid-client/pull/358)): decision 1 (removing the `*Prepared` methods), decision 5 (moving the driver SPI to `cubrid-client/driver`) and the deprecation and removal steps of decision 6 are not adopted, and there is no 2.0 now. Decision 4 shipped in 1.5.0 and is unaffected. See [Maintainer decision (2026-12-07)](#maintainer-decision-2026-12-07)
 - **Date:** 2026-11-12 (proposed); 2026-12-07 (maintainer decision)
 - **Decision scope:** how a statement chooses between SQL literals and server-side typed binds, how prepared streaming is offered, which entry point exports the driver service provider interface (`ConnectionLike` and the types around it), and the deprecation and SemVer plan that gets 1.x users there
 - **Issue:** [#249](https://github.com/cubrid-lab/cubrid-client/issues/249)
