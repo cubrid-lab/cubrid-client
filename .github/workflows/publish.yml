@@ -262,6 +262,29 @@ jobs:
             }
           '
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+      # Advisories can appear while the production approval is pending. Fail
+      # before the immutable tag exists, never after it. Dev dependencies are
+      # included. An existing release (recovery or retry) or an already
+      # published version is not blocked here. The audit ignores the .npmrc
+      # that setup-node wrote with an auth token line.
+      - name: Audit dependencies again before creating the release
+        if: ${{ inputs.recovery_tag == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_TAG: ${{ needs.candidate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$EXPECTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "::notice::Release $EXPECTED_TAG already exists; not auditing again."
+            exit 0
+          fi
+          if npm view "cubrid-client@${EXPECTED_TAG#v}" version >/dev/null 2>&1; then
+            echo "::notice::$EXPECTED_TAG is already on npm; not auditing again."
+            exit 0
+          fi
+          npm audit --audit-level=high --userconfig /dev/null --registry=https://registry.npmjs.org/
       - name: Create immutable version tag and reviewed GitHub Release
         if: ${{ inputs.recovery_tag == '' }}
         env:
@@ -360,12 +383,6 @@ jobs:
               throw new Error("npm CLI 11.5.1 or newer is required for trusted publishing");
             }
           '
-      # Advisories can appear while the production approval is pending. This
-      # reads only the tagged lockfile; the tested tarball is not rebuilt.
-      # An already published version skips it, so that retry can still verify.
-      - name: Audit dependencies again before publishing
-        if: ${{ steps.registry.outputs.already_published == 'false' }}
-        run: npm audit --audit-level=high
       - name: Publish to npm using OIDC trusted publishing
         if: ${{ steps.registry.outputs.already_published == 'false' }}
         # Do not set NODE_AUTH_TOKEN: the old registry token is rejected.

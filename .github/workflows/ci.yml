@@ -129,8 +129,6 @@ jobs:
         if: matrix.node-version == 22
         run: node --test tests/api-public-surface.test.mjs
 
-      # Declarations come from the same pinned tsup/TypeScript on every lane;
-      # run the comparison once to avoid duplicate failures.
       # Prove that a release check cannot report green if the real
       # broker is absent; offline CI intentionally has no broker on port 1.
       - name: Prove required live DB checks reject an absent broker
@@ -171,6 +169,8 @@ jobs:
             exit 1
           fi
 
+      # Declarations come from the same pinned tsup/TypeScript on every lane;
+      # run the comparison once to avoid duplicate failures.
       - name: Public API check
         if: matrix.node-version == 22
         run: npm run api:check

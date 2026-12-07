@@ -121,6 +121,15 @@ retained and no Release is created for it.
    branch or tag that is not removed. Any failure blocks tag creation and npm
    publication.
 5. After every gate succeeds, the protected `production` environment
+   repeats `npm audit --audit-level=high` against the public registry, because
+   advisories can appear while approval is pending. It gates on **all
+   dependencies, including dev dependencies**, even though they are not
+   installed by package users. It runs before the tag exists, so a failure
+   leaves no tag or GitHub Release. A re-run audits the same release commit's
+   lockfile, so a lockfile fix merged later does not reach it; a maintainer
+   must then decide how to proceed. It is skipped when the release already exists (`recovery_tag` or a
+   re-run) or the version is already on npm, so those paths publish without
+   this second audit. The environment then
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
    version/changelog PR generator**, while the publication job independently
@@ -138,9 +147,7 @@ retained and no Release is created for it.
 6. The release job verifies the tested tarball's integrity, name, version and
    `gitHead` before creating the GitHub Release. It then checks out the immutable
    tag and verifies its commit and version files, applies the reviewed notes
-   under the title `cubrid-client vX.Y.Z`, repeats the high severity dependency
-   audit if the version is not yet on npm (advisories can appear while approval
-   is pending), and publishes the tested file. Finally
+   under the title `cubrid-client vX.Y.Z`, and publishes the tested file. Finally
    it verifies the GitHub Release and the npm version, `gitHead` and integrity,
    revalidating the npm cache and allowing up to 10 minutes for registry
    propagation ([#329](https://github.com/cubrid-lab/cubrid-client/issues/329)).
