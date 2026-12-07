@@ -131,8 +131,10 @@ retained and no Release is created for it.
    Unless the advisory is withdrawn or revised, a maintainer has to decide
    how to proceed. This second audit is skipped when the release already
    exists (`recovery_tag` or a re-run) or the version is already on npm.
-   Those paths still run the preflight and validation audits against the
-   release commit's lockfile, so the same advisory blocks recovery as well.
+   A `recovery_tag` run or a re-run of all jobs still runs the preflight and
+   validation audits against the release commit's lockfile, so the same
+   advisory blocks it. Re-running only the failed publish job reuses the
+   earlier successful jobs and does not audit again.
    The environment then
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
