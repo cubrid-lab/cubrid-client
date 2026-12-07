@@ -114,7 +114,8 @@ await db.close();
 See [CUBRID-to-JavaScript type behavior](docs/TYPES.md) for the current
 result and input mapping, including `BIGINT` as `bigint`, decimal `NUMERIC`
 as `string`, SET/MULTISET/SEQUENCE collections as arrays, and values
-that cannot be decoded. The [roadmap](ROADMAP.md) records current release status and proposed changes.
+that cannot be decoded. The [roadmap](ROADMAP.md) records release history and proposed changes; the
+[npm package page](https://www.npmjs.com/package/cubrid-client) shows the current release.
 
 ## Server Version
 
