@@ -152,48 +152,144 @@ passed `fixtures-esm`; renamed only in `dist/index.d.ts`, it failed
 
 ## Runtime behavior the fixtures cannot check
 
-Types show that the calls still compile. These behaviors are what the consumers
-rely on at run time; none is checked by the fixtures, and none is established by
-this page:
+Types show that the calls still compile. The table below lists what the
+consumers rely on at run time, with the live test whose assertion checks it, or
+marks the behavior unsupported or untested
+([#300](https://github.com/cubrid-lab/cubrid-client/issues/300)). Checked on
+2026-12-07 by reading each assertion, not only the test name.
 
-- drizzle-cubrid reads the private `config.timezone`, `connection.utcDates` and
-  `constructor.name` when the public `timezone` is missing, and tests
-  `transaction.length >= 2` to know that `transaction()` takes options.
-- drizzle-cubrid relies on `TransactionError` wrapping a callback failure with
-  `cause`, `kind`, `rollbackError`; on `lastInsertId` being left out when there is
-  none; on `stream()`'s `return()` closing the cursor on early exit; on
-  `Buffer`-only binary parameters, arrays refused as parameters, NUMERIC as a
-  string, BIGINT as a `bigint`, collections as arrays and `Date` decoding.
-- cubrid-mcp calls `close()` while a query it gave up on is still pending, and
-  passes `connectionTimeout`.
-- cubrid-benchmark runs one statement at a time per client.
+Unless a row says otherwise, the test is in
+[`tests/integration.test.ts`](../tests/integration.test.ts). The four "Live
+CUBRID" jobs of the `main` push CI of `6c2fa9c`
+([run 47808810916](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916))
+ran it on Node 22.23.5. Each job passed 328 of 328 tests, with 0 skipped:
 
-These belong to the runtime contract in #300 item 3, against a real broker.
+| CUBRID `version()` | Image digest | Job |
+| --- | --- | --- |
+| 10.2.19.9052 | `sha256:850eaeb674f0e768791d7060ffe94607ee1e8217b0b09f01e5bed1a89c071692` | [10.2](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916/job/146593673587) |
+| 11.0.17.0452 | `sha256:e06817e14199e9f9f7dd014d5f2d88649a9d886910137dbcde13c18195e6a8e9` | [11.0](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916/job/146593673663) |
+| 11.2.9.0866 | `sha256:bbf8622a60496060cfb96095f01df27e9b2236de6d254998ecbcf05fdbe8345d` | [11.2](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916/job/146593673585) |
+| 11.4.7.1995 | `sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604` | [11.4](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916/job/146593673813) |
 
-## drizzle-cubrid live matrix (1.x, for #305)
+Rows marked "JDBC parity" come from
+[`tests/jdbc-parity/`](../tests/jdbc-parity/), which records the JavaScript type
+of every value and fails on a type pair that `corpus.json` does not declare. It
+last ran in the release validation of the 1.7.0 release PR at `9fa3a4b`, whose
+`src/` is the same as `6c2fa9c`'s
+([run 47799753959](https://github.com/cubrid-lab/cubrid-client/actions/runs/47799753959)),
+on the same four versions and Node 22.23.5, with 0 defects in each job.
 
-drizzle-cubrid runs its own live matrix in CI and documents it in
-[COMPATIBILITY.md: What is verified, and what is not](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/docs/COMPATIBILITY.md#what-is-verified-and-what-is-not).
-As read on 2026-12-07, the push CI of `8e1f8c2`
-([run 47771918377](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377), package
-version 0.3.2) recorded these results. The image is
-`cubrid/cubrid:11.4@sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604`.
+Two checks were added with this table: the prepared-path array test and one
+assertion in the `Buffer` test. Both first ran in CI in a manual dispatch of the
+"Live CUBRID integration" workflow on this change's commit `09c4a21`
+([run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836)): 329 of 329 tests passed, with 0 skipped, on each of
+10.2.19.9052, 11.0.17.0452, 11.2.9.0866 and 11.4.7.1995, on Node 22.23.5.
+
+| Consumer: behavior relied on | Status | Test | What the assertion checks |
+| --- | --- | --- | --- |
+| drizzle-cubrid: reads the private `config.timezone`, `connection.utcDates` and `constructor.name` when the public `timezone` is missing | **Unsupported** | none | Private fields and class names are not 1.x contract and can change in any release. The public `timezone` getter exists from 1.5.0; drizzle-cubrid reads the private fields only for 1.4.x. |
+| drizzle-cubrid: `transaction.length >= 2` means `transaction()` takes options | **Unsupported** | none | Function arity is not contract (it is 2 on `CubridClient` and `CubridPool` in 1.7.0). From 1.7.0 the `supportsTransactionIsolation` getter declares the option; it is unit-tested in `tests/client.test.ts` and `tests/pool.test.ts`, not live. drizzle-cubrid `441e32b` reads the getter first and falls back to arity only for older clients. |
+| drizzle-cubrid: `TransactionError` keeps a callback's error as `cause` | Live | "transaction callback with rollback on error" | The rejection's `cause` is an `Error` with the thrown message, and the row the callback inserted is gone |
+| drizzle-cubrid: `TransactionError.rollbackError` | Live, rollback failure injected | "rollback and close failures keep the original error and discard the work" | `instanceof TransactionError`, `cause` is the callback's error, `rollbackError` and `closeError` hold the injected failures, and nothing was committed. The failure is injected by wrapping the adapter; the server is real |
+| drizzle-cubrid: `TransactionError.kind` | Live | "a failure inside transaction() stays a TransactionError with the same details" | A duplicate key inside `transaction()` rejects with `instanceof TransactionError`, `kind` `"unique-violation"`, `code` -670 and `origin` `"server"` |
+| drizzle-cubrid: `lastInsertId` is left out when there is none | Live | "an INSERT into a table without AUTO_INCREMENT reports no id, not an earlier one"; "tables A and B that both generate 1: generatedKeys reports both, the default only A" | `deepEqual` from `node:assert/strict` against `{ affectedRows }`, so the key is absent, not `undefined`: from `execute()` with and without `{ generatedKeys: true }`, and from `executePrepared()` with it |
+| drizzle-cubrid: `stream()`'s `return()` closes the cursor on early exit | Live, through `break` | "a break releases the handle and the table lock of the autocommit transaction"; "a throw from the loop body releases the table lock too" | `break` and a throw call the iterator's `return()`; the table lock is released in both cases, and after `break` the next query on the client works. No test here calls `return()` directly; drizzle-cubrid's live "releases the pool connection when the loop breaks, throws or the iterator is returned" does, on 11.4 only |
+| drizzle-cubrid: `Buffer` binary parameters | Live; one assertion added for #300 | "a plain Uint8Array stores the same bits as an equal Buffer on both paths (#309)" | A `Buffer` written to BIT(16) and BIT VARYING(64) by `query()` reads back as an equal `Buffer` (the assertion added for #300, first run in [run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836); before it, the test compared the paths with each other only), and a `Uint8Array` stores the same bits through `query()`, `queryPrepared()` and `executeMany()`. "Buffer only" is drizzle-cubrid's own rule: the client also accepts a plain `Uint8Array` since 1.6.0 (#309) |
+| drizzle-cubrid: arrays are refused as parameters (literal path) | Live | "NaN, Infinity, an invalid Date, arrays and objects are refused and change nothing" | `[1, 2]` rejects with `QueryError` from `execute()` and `query()`, and the rows are unchanged |
+| drizzle-cubrid: arrays are refused as parameters (prepared path) | Live, added for #300 | "an array parameter is refused by queryPrepared() and executePrepared() and changes nothing" | `[]`, `[2]` and `[1, 2]` reject with `QueryError` from `queryPrepared()` and `executePrepared()`, and the table is unchanged. Before this test, only `{ secret: 1 }` was checked, in `tests/protocol-oracles.test.ts` without a server. It fails when arrays are bound as NULL (checked locally). CI: [run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836), all four versions |
+| drizzle-cubrid: NUMERIC as a string | JDBC parity | cases `numeric-scale` and `stored-numeric-columns` | Each NUMERIC value is a JavaScript `string` (the declared `BigDecimal`/`string` pair) with the digits and scale JDBC reads. In `tests/integration.test.ts`, only a NUMERIC inside a collection is checked as a string ("each supported element type decodes like its scalar column") |
+| drizzle-cubrid: BIGINT as a `bigint` | Live; JDBC parity | "data type round-trips"; case `bigint-ranges` | `typeof` is `"bigint"` and 2^63-1 is exact; the parity case checks the `Long`/`bigint` pair at both ends of the range and at 2^53+1 |
+| drizzle-cubrid: collections as arrays | Live | "SET, MULTISET and SEQUENCE keep their documented semantics and the next column"; "each supported element type decodes like its scalar column" | Each collection column is an array with the documented order and duplicates, and each element type decodes like its scalar column |
+| drizzle-cubrid: `Date` decoding | Live | "timezone utc: date and time values are the same instants under any process TZ"; "a Date written to DATE, TIME, TIMESTAMP and DATETIME reads back as the fixtures" (TZ=UTC, Asia/Seoul, America/Los_Angeles) | With `timezone: "utc"`, DATETIME, TIMESTAMP, DATE and TIME read as the same instants under three process zones, and a bound `Date` reads back with the same `getTime()` |
+| cubrid-mcp: `close()` while a query it gave up on is still pending | Live | "close waits for a query that is still fetching" | `close()` called during a query that needs FETCH: the query still resolves with all its rows, and `close()` resolves. `close()` does not cancel the query, so cubrid-mcp's `close()` lasts until the query ends |
+| cubrid-mcp: passes `connectionTimeout` | Partly tested | "connect fails with wrong port"; `tests/connection.test.ts` "CASConnection connect — connection timeout" | Live: every run connects with `connectionTimeout` set, and a refused port rejects with `ConnectionError` (a refusal, not a timeout). In `npm test`, a connect to a non-routable address with `connectionTimeout` set and no broker must end in a connect failure (timeout or unreachable), so it does not prove that the timeout fired. **Untested**: a broker that accepts the TCP connection and then stalls |
+| cubrid-benchmark: one statement at a time per client | Live | "consecutive autocommit statements share one session and its state"; "data type round-trips" | Statements awaited one after another on one adapter share one session and its state; on one `createClient()` they write and read back in order |
+
+## drizzle-cubrid scenarios mapped to live tests (1.x, for #305)
+
+Snapshot of 2026-12-07. drizzle-cubrid `main` at
+[`441e32b`](https://github.com/cubrid-lab/drizzle-cubrid/tree/441e32be05a107ea1d8bf6c769afb01bfe420989)
+(package version 0.3.3). 0.3.3 is released and is npm `latest`: tag `v0.3.3` is
+`1a965f6`, and `441e32b` differs from it only in `ROADMAP.md`,
+`package-lock.json` and one `devDependencies` entry of `package.json`. The tag's
+publish run
+([run 47805289930](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47805289930))
+ran the live suite on the published tarball on CUBRID 11.4.7.1995: 201 of 201
+with the locked peers and 195 of 195 with the floor peers. The push CI of
+`441e32b`
+([run 47807861238](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238))
+ran these lanes, all on
+`cubrid/cubrid:11.4@sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604`
+with `TZ=Asia/Seoul`:
 
 | Lane | CUBRID `version()` | Node | cubrid-client | drizzle-orm | Result |
 | --- | --- | --- | --- | --- | --- |
-| [Live suite on the source](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470174797) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 195 of 195, 0 skipped |
-| [Packed tarball, locked peers](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338457) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 195 of 195, 0 skipped, plus the CJS smoke |
-| [Packed tarball, peer floors](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338518) | 11.4.7.1995 | 22.23.5 | 1.4.0 | 0.44.1 | pass: 195 of 195, 0 skipped, plus the CJS smoke |
-| [Fault injection](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470174831) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 22 of 22 |
-| [Node 18 packed consumer](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338450) | none (imports only) | 18.20.8 | 1.6.0 (lockfile) | 0.45.4 (lockfile) | pass: CJS and ESM imports |
+| [Live CUBRID 11.4](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590436794) (source) | 11.4.7.1995 | 22.23.5 | 1.6.0 (lockfile) | 0.45.4 (lockfile) | pass: 201 of 201, 0 skipped |
+| [Packed tarball, locked peers](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590615646) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 201 of 201, 0 skipped, plus the live CJS smoke |
+| [Packed tarball, peer floors](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590615716) | 11.4.7.1995 | 22.23.5 | 1.4.0 | 0.44.1 | pass: 195 of 195, 0 skipped, plus the live CJS smoke |
+| [Fault injection](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590436564) | 11.4.7.1995 | 22.23.5 | 1.6.0 (lockfile) | 0.45.4 (lockfile) | pass: 22 of 22 |
+| [Node 18 packed consumer](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590615717) | none (no server) | 18.20.8 | 1.6.0 | 0.45.4 | pass: CJS and ESM import assertions |
 
-**Untested** according to that page: CUBRID 10.2, 11.0 and 11.2; Node 18 and 20
-against a live server; cubrid-client versions other than 1.4.0 and 1.6.0;
-drizzle-orm versions other than 0.44.1 and 0.45.4 against a live server.
-This table does not map #305's scenarios (duplicate positional columns,
-generated IDs under concurrent inserts, temporal, collection and binary values)
-to individual tests. Any v2 driver is also untested, because none exists. All
-results above are 1.x evidence only.
+The floor lane has 6 tests fewer because the suite defines different tests for
+cubrid-client 1.4.0: there, each of the 3 transaction sources registers one "is
+refused for lack of `stream()`" test instead of the three `iterator()` tests run
+on 1.5.0 and later. The
+packed lanes run the same `tests/integration.test.ts` with its `../src/legacy`
+and `../src/native/index` imports pointed at the installed tarball's
+`drizzle-cubrid/legacy` and `drizzle-cubrid`.
+
+Each cell names tests in drizzle-cubrid's
+[`tests/integration.test.ts`](https://github.com/cubrid-lab/drizzle-cubrid/blob/441e32be05a107ea1d8bf6c769afb01bfe420989/tests/integration.test.ts)
+as "describe > test". "Native" is the default entry (`.` and `./native`);
+"legacy" is `./legacy`, the deprecated 0.x API. "Pass" means passed in all three
+live lanes above unless the cell says otherwise.
+
+| Scenario | Entry | Live tests | Result |
+| --- | --- | --- | --- |
+| Basic CRUD | native | "drizzle-cubrid/native insert, update and delete (#159) > inserts one and several rows, with NULL and DEFAULT, and reads them back", "> updates with where, and with orderBy and limit", "> deletes with where and with limit" | pass |
+| Basic CRUD | legacy | "typed binding and literal binding store the same values (#191) > keeps WHERE predicates and values intact with binding 'prepared'" and "'literal'" (insert, update, select); "writes report affected rows and generated keys (#182) > reports affectedRows for update and delete" | pass |
+| Prepared and literal binds | native | "drizzle-cubrid/native select and session (#158, #160) > runs prepared queries with placeholders, and literal binding"; "drizzle-cubrid/native prepared queries and streaming (#165) > reuses a prepared select with different values under both bindings, refusing a missing one before sending"; "CHAR columns compared with several bound values (#237) > native: ... (literal)" and "(prepared)" | pass |
+| Prepared and literal binds | legacy | "typed binding and literal binding store the same values (#191)", both bindings; "CHAR columns compared with several bound values (#237) > 0.x: ... (literal)" and "(prepared)"; "CHAR columns compared with sql.placeholder() values (#239) > 0.x: ..." | pass |
+| Positional duplicate columns | native | "drizzle-cubrid/native select and session (#158, #160) > maps joins whose tables share column names by position, with NULLs for unmatched left joins"; "> selects from a subquery over a join whose tables share column names (review item 4)" | pass |
+| Positional duplicate columns | legacy | "joined selects keep columns whose labels repeat (#183) > maps a left join field by field", "> maps a partial select of two same-named columns" | pass |
+| Generated IDs under concurrent inserts (#297) | native | none. The generated-key tests insert one row at a time: "drizzle-cubrid/native insert, update and delete (#159) > reports a key equal to the last one the connection saw (two new tables)", "> reports AUTO_INCREMENT keys of one-row inserts, keeping a key above 2^53 exact" | **untested** |
+| Generated IDs under concurrent inserts (#297) | legacy | none. "writes report affected rows and generated keys (#182) > returns the key of a one-row insert and the stored row has it" inserts one row at a time | **untested** |
+| Temporal values | native | "drizzle-cubrid/native column types round-trip through their codecs (#157, #162) > writes and reads every builder exactly, including NULLs, in a non-UTC process", "> accepts the TIMESTAMP range limits the codec allows"; "drizzle-cubrid/native select and session (#158, #160) > reads date and time columns from a UTC client and refuses a local-zone one" | pass |
+| Temporal values | legacy | "DATETIME, TIMESTAMP, DATE and TIME columns round-trip (#207) > writes, updates, filters and reads every mode exactly" (prepared and literal, client and pool transaction), "> refuses a local-zone client unless the process zone is UTC", "> compares a TIMESTAMP with a Date that has milliseconds; CUBRID stores whole seconds" | pass |
+| Collection values | native | "drizzle-cubrid/native insert, update and delete (#159) > writes collections as typed literals, empty ones included, under both bindings" | pass |
+| Collection values | legacy | "collection columns round-trip (#184) > writes, updates and reads SET, MULTISET and SEQUENCE values, empty and NULL included", "> filters on a collection value"; "collection element types round-trip under both bindings (#191, #184) > stores datetime, double, boolean, bigint and long string elements exactly" (prepared and literal) | pass |
+| Binary values | native | "drizzle-cubrid/native binary() and varbinary() round-trip Buffer values (#216)", 8 tests under bindings 'prepared' and 'literal', plus "> streams binary values (literal SQL)" | pass |
+| Binary values | legacy | none: the legacy `binary()` and `varbinary()` always throw (#216), which drizzle-cubrid checks only without a server (`tests/columns.test.ts`) | not supported by the entry |
+| ESM | native and legacy | Every test above runs as ESM, on the source and on the installed tarball | pass |
+| CJS | native | "drizzle-cubrid/native transactions (#161) > applies isolation with CommonJS driver clients and the ESM adapter"; `scripts/packed-live-cjs.cjs` in both packed lanes (`require()` of the root, `/native` and `/migrator`, then a live insert with `$returningId()`, a rollback and a collection read) | pass |
+| CJS | legacy | `scripts/packed-live-cjs.cjs` in both packed lanes: `require('drizzle-cubrid/legacy')`, then a live `$returningId()`, a BIGINT beyond 2^53 and a rollback | pass |
+| ESM and CJS on Node 18 | native and legacy | Node 18 packed consumer: `scripts/packed-exports-smoke.cjs`, imports only, no server | pass (imports only) |
+
+### Gaps
+
+Every cell below has no live test:
+
+- Generated IDs under concurrent inserts, on both entries. cubrid-client's own
+  live test of the #297 case ("generated insert ids > a pool reports every key
+  of concurrent INSERTs into tables another session recreated (#297)", in
+  `tests/integration.test.ts` here, on all four CUBRID versions) covers the
+  driver, not drizzle-cubrid. A one-off probe on 2026-12-07 (not a test, not in
+  CI) ran 200 concurrent one-row `$returningId()` inserts per entry through a
+  pool of 4, into two tables recreated by another session in each of 5 rounds,
+  on CUBRID 11.4.7.1995 with Node 24.14.0. It used drizzle-cubrid `441e32b` with
+  drizzle-orm 0.45.4, once with cubrid-client 1.6.0 and once with 1.7.0. Every
+  returned id matched its stored row.
+- Binary values on the legacy entry, which refuses them by design.
+- CUBRID 10.2, 11.0 and 11.2: drizzle-cubrid runs no live lane on them.
+- Node 18 and 20 against a live server. Node 18 is checked for imports only;
+  the Node 20 lane runs unit tests only.
+- cubrid-client versions other than 1.4.0 (floor) and 1.6.0 (locked), 1.7.0
+  included; drizzle-orm versions other than 0.44.1 and 0.45.4 against a live
+  server.
+- npm releases before 0.3.3. The rows above are for `441e32b`.
+
+No data-correctness defect was found while mapping these scenarios, so none was
+filed.
 
 ## Not covered here
 

@@ -5399,6 +5399,7 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
         );
 
         assert.equal(rows.length, 4);
+        assert.deepEqual(rows[0], { c_bit: buffer, c_vbit: buffer });
         for (const row of rows.slice(1)) {
           assert.deepEqual(row, rows[0]);
         }
@@ -5742,6 +5743,29 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
         assert.deepEqual(trace.sent, []);
       } finally {
         await trace.adapter.close();
+      }
+    });
+
+    // drizzle-cubrid relies on this: an array is never bound as a value (#300).
+    test("an array parameter is refused by queryPrepared() and executePrepared() and changes nothing", async () => {
+      const client = createClient(TEST_CONFIG);
+      try {
+        await client.query(`DELETE FROM ${ROWS}`);
+        await client.queryPrepared(`INSERT INTO ${ROWS} (id, n) VALUES (?, ?)`, [1, 1]);
+        for (const value of [[], [2], [1, 2]]) {
+          const params = [value] as unknown as QueryParam[];
+          await assert.rejects(
+            client.queryPrepared(`UPDATE ${ROWS} SET n = ? WHERE id = 1`, params),
+            QueryError,
+          );
+          await assert.rejects(
+            client.executePrepared(`INSERT INTO ${ROWS} (id, n) VALUES (2, ?)`, params),
+            QueryError,
+          );
+        }
+        assert.deepEqual(await client.query(`SELECT id, n FROM ${ROWS}`), [{ id: 1, n: 1 }]);
+      } finally {
+        await client.close();
       }
     });
 
