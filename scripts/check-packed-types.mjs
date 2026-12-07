@@ -290,8 +290,12 @@ try {
       const expected = join(dir, "node_modules", "cubrid-client", "dist", declaration);
       const resolved = execFileSync(process.execPath, [TSC, "-p", dir, "--listFilesOnly"], {
         encoding: "utf8",
-      });
-      if (!resolved.split(/\r?\n/).includes(expected)) {
+      }).split(/\r?\n/);
+      // The ESM entry re-exports index.d.cts, so a CommonJS consumer that wrongly
+      // resolves index.d.ts would list both files.
+      const esmEntry = join(dir, "node_modules", "cubrid-client", "dist", "index.d.ts");
+      const wrongEntry = declaration === "index.d.cts" && resolved.includes(esmEntry);
+      if (!resolved.includes(expected) || wrongEntry) {
         failed = true;
         console.error(`FAIL: ${name} consumer did not resolve dist/${declaration}`);
         continue;
