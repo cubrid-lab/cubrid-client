@@ -45,7 +45,7 @@ on 2026-12-07; the issue is authoritative and keeps its own acceptance criteria.
 | Remaining scope | Owner |
 | --- | --- |
 | Maintainer decision on the proposed `npm deprecate` warnings for affected older releases and, if approved, verification of that metadata. The version audit and the [advisory](docs/advisories/literal-parameters-1.4.0.md) are complete; nothing has been deprecated. | [#290](https://github.com/cubrid-lab/cubrid-client/issues/290) |
-| Adopt the corrected [TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript) baseline in `release-validation.yml` once [Cookbook #1](https://github.com/cubrid-lab/cubrid-cookbook-typescript/issues/1) is merged. The drizzle-cubrid scenario map and its untested cells are done ([#360](https://github.com/cubrid-lab/cubrid-client/pull/360)). | [#305](https://github.com/cubrid-lab/cubrid-client/issues/305) |
+| Adopt the corrected [TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript) baseline in `release-validation.yml` after the corrected Cookbook change is merged and verification recorded ([Cookbook #1](https://github.com/cubrid-lab/cubrid-cookbook-typescript/issues/1)). The drizzle-cubrid scenario map and its untested cells are done ([#360](https://github.com/cubrid-lab/cubrid-client/pull/360)). | [#305](https://github.com/cubrid-lab/cubrid-client/issues/305) |
 | Classify CUBRID error `-199` ("Server no longer responding", seen on 11.2 after a server restart) as a lost connection, after reproducing it with a driver-level live test. | [#362](https://github.com/cubrid-lab/cubrid-client/issues/362) |
 
 Recently completed: the runtime behavior downstream consumers rely on is mapped
@@ -64,8 +64,13 @@ the automated gate described in the [release criteria](docs/RELEASE_CRITERIA.md)
 the live CUBRID 10.2, 11.0, 11.2 and 11.4 matrix, the SSL=ON broker checks, the
 independent wire oracles, the official CUBRID JDBC comparison, the public API
 check, the packed CJS/ESM consumer on every supported Node line, the dependency
-audit, the npm artifact check and the TypeScript Cookbook consumer run. A
-release that does not pass them is not published.
+audit and the TypeScript Cookbook consumer run. A release that does not pass
+them is not published.
+
+The npm artifact check (release criterion 10) is post-publication verification:
+after `npm publish`, `publish.yml` compares the version, integrity and `gitHead`
+on npm with the tested package. A failure there does not block or undo that
+publication.
 
 Safety fixes can be merged after review and CI even when wider live coverage is
 missing; merging is **not release approval**. Record which acceptance criteria

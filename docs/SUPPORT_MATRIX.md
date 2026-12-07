@@ -38,10 +38,10 @@ not all possible SQL types, broker options or fault-injection scenarios.
 
 | CUBRID image tag | Actual live CI | Scope of evidence |
 | --- | --- | --- |
-| 10.2 | 23/23 passed, 0 skipped | Current integration suite with a real broker |
-| 11.0 | 23/23 passed, 0 skipped | Current integration suite with a real broker |
-| 11.2 | 23/23 passed, 0 skipped | Current integration suite with a real broker |
-| 11.4 | 23/23 passed, 0 skipped | Current integration suite with a real broker |
+| 10.2 | 23/23 passed, 0 skipped | Integration suite as of 2026-11-06, with a real broker |
+| 11.0 | 23/23 passed, 0 skipped | Integration suite as of 2026-11-06, with a real broker |
+| 11.2 | 23/23 passed, 0 skipped | Integration suite as of 2026-11-06, with a real broker |
+| 11.4 | 23/23 passed, 0 skipped | Integration suite as of 2026-11-06, with a real broker |
 | Other versions | Not tested in this workflow | No coverage claim |
 
 Every pull request that is not documentation only runs the 11.4 integration
@@ -68,8 +68,9 @@ commit.
 These results are a substantial improvement over the earlier targeted manual
 checks, but the suite is not an exhaustive type round-trip or
 fault-injection test. A separately required
-[real SSL=ON CUBRID 11.4 workflow](https://github.com/cubrid-lab/cubrid-client/actions/runs/42217503095)
-now verifies **3/3 tests with 0 skips**: a trusted CA/hostname-verified SQL
+real SSL=ON CUBRID 11.4 workflow
+([run of 2026-11-06](https://github.com/cubrid-lab/cubrid-client/actions/runs/42217503095))
+verified **3/3 tests with 0 skips** on that date: a trusted CA/hostname-verified SQL
 query, rejection of the untrusted self-signed certificate, and rejection
 of a wrong hostname even with the correct CA. It does **not** establish TLS
 compatibility on every database version, or independent JSON
@@ -82,8 +83,18 @@ The integration suite now also asserts decoded SET, MULTISET and SEQUENCE values
 11.4 containers when that decoder was added
 ([#82](https://github.com/cubrid-lab/cubrid-client/issues/82)). The table above
 is a **historical record of the 2026-11-06 run** (23 tests per version), not the
-current case count: integration cases were added afterwards. A current count is
-recorded here only when backed by a linked CI job; none has been re-recorded.
+current case count: integration cases were added afterwards.
+
+On **2026-12-07**, the `main` push CI of `6c2fa9c`
+([run 47808810916](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916))
+passed **328/328 tests of `tests/integration.test.ts`, with 0 skipped**, on each of
+CUBRID 10.2, 11.0, 11.2 and 11.4, on Node 22. The exact server versions, image
+digests and jobs are in the
+[consumer inventory](CONSUMER_INVENTORY.md#runtime-behavior-the-fixtures-cannot-check).
+The count covers that file at that commit only, not TLS or the JDBC comparison.
+A later manual dispatch on the branch commit `09c4a21`
+([run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836),
+2026-12-07) is recorded there with 329/329 on the same four versions.
 
 BLOB and CLOB reads are asserted the same way, against local `cubrid/cubrid` 10.2,
 11.0, 11.2 and 11.4 containers: content, empty and NULL values, content spanning
@@ -194,9 +205,11 @@ on the released commit; none of them is an outstanding release blocker.
   values, row counts, error codes and transaction side effects with the
   official CUBRID JDBC driver on the same server
   ([JDBC comparison](LEGACY_PARITY.md#official-jdbc-comparison), criterion 4).
-  Its recorded run (2026-11-12, cubrid-client 1.3.0, JDBC 11.3.2.0053, 34
-  cases; 35 after [#238](https://github.com/cubrid-lab/cubrid-client/issues/238))
-  is a bounded corpus, not full parity. The earlier comparison with the original
+  Its recorded run (2026-11-12, cubrid-client 1.3.0, JDBC 11.3.2.0053) had 34
+  cases, 32 executed and 2 unverified, on 10.2, 11.0, 11.2 and 11.4. The 35-case
+  re-run for [#238](https://github.com/cubrid-lab/cubrid-client/issues/238)
+  (33 executed) covered 10.2 and 11.4 only. No CI run is linked for either, and
+  the corpus is bounded, not full parity. The earlier comparison with the original
   `node-cubrid` adapter ([#151](https://github.com/cubrid-lab/cubrid-client/pull/151))
   is kept in [LEGACY_PARITY.md](LEGACY_PARITY.md) as historical evidence.
 - [#120](https://github.com/cubrid-lab/cubrid-client/issues/120): the release
@@ -208,7 +221,10 @@ servers, measured by hand, or not run is untested on the others. drizzle-cubrid
 scenarios without a live test are listed in the
 [consumer inventory gaps](CONSUMER_INVENTORY.md#gaps).
 
-**Current counts.** No newer full-matrix count has been recorded here with its
-exact versions, revision and CI run, so the 2026-11-06 counts above remain the
-latest recorded ones. Describe the live matrix as **verified for the named
+**Recorded counts.** On 2026-12-07 the `main` push CI of `6c2fa9c`, on Node 22,
+passed 328/328 integration tests with 0 skipped on each of CUBRID 10.2, 11.0,
+11.2 and 11.4
+([run 47808810916](https://github.com/cubrid-lab/cubrid-client/actions/runs/47808810916)).
+The 23 tests per server of 2026-11-06 are historical. The 3 TLS tests are also a
+2026-11-06 result; this run does not update them. Describe the live matrix as **verified for the named
 integration tests of the linked runs only**, not broadly production-ready.

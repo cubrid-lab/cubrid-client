@@ -5,6 +5,12 @@
 - **Scope:** `CubridClient.beginTransaction()`, `commit()`, `rollback()`, and regular query methods
 - **Issue:** [#112](https://github.com/cubrid-lab/cubrid-client/issues/112)
 
+> **Note (2026-12-07):** `beginTransactionScope()`, which the text below calls
+> non-existent, shipped in 1.4.0
+> ([#232](https://github.com/cubrid-lab/cubrid-client/pull/232)), and #112 was
+> closed as completed on 2026-11-11. The text below is otherwise unchanged,
+> including statements written before the decision.
+
 ## Context
 
 The published Node 1.x API exposes `beginTransaction(): Promise<void>`
