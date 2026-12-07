@@ -1,7 +1,7 @@
 // Public API compatibility check.
-// Compares the built declarations (dist/index.d.ts and dist/index.d.cts, the
-// files consumers get from the npm package) with the reviewed baseline in
-// api/index.d.ts. Run `npm run build` first. Use --update to rewrite the baseline.
+// Compares the built declarations (dist/index.d.cts, which dist/index.d.ts
+// re-exports so both formats share one declaration of each class) with the
+// reviewed baseline in api/index.d.ts. Run `npm run build` first. Use --update to rewrite the baseline.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -10,7 +10,9 @@ import { publicDeclarationSurface } from "./api-public-surface.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = resolve(root, "api/index.d.ts");
-const builtPaths = ["dist/index.d.ts", "dist/index.d.cts"].map((p) => resolve(root, p));
+const builtPaths = ["dist/index.d.cts", "dist/index.d.ts"].map((p) => resolve(root, p));
+// Written by scripts/share-declarations.mjs.
+const ESM_DECLARATION = 'export * from "./index.cjs";\n';
 const update = process.argv.includes("--update");
 
 const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -22,8 +24,10 @@ try {
   console.error("dist/index.d.ts or dist/index.d.cts not found. Run `npm run build` first.");
   process.exit(2);
 }
-if (built[0] !== built[1]) {
-  console.error("dist/index.d.ts and dist/index.d.cts differ; ESM and CJS types must match.");
+if (built[1] !== ESM_DECLARATION) {
+  console.error(
+    "dist/index.d.ts must only re-export dist/index.d.cts so ESM and CJS share one declaration.",
+  );
   process.exit(1);
 }
 

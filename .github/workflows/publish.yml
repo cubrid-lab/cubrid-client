@@ -229,6 +229,62 @@ jobs:
         with:
           ref: ${{ needs.candidate.outputs.ref }}
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.release-validation.outputs.artifact_name }}
+          path: ${{ runner.temp }}/release-candidate
+      - name: Verify the tested tarball before creating a release
+        id: archive
+        shell: bash
+        env:
+          TARBALL_NAME: ${{ needs.release-validation.outputs.tarball }}
+          INTEGRITY: ${{ needs.release-validation.outputs.integrity }}
+          RELEASE_TAG: ${{ needs.candidate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          COMMIT=$(git rev-parse HEAD)
+          export VERSION COMMIT
+          test "$TARBALL_NAME" = "cubrid-client-$VERSION.tgz"
+          archive="$RUNNER_TEMP/release-candidate/$TARBALL_NAME"
+          test "sha512-$(openssl dgst -sha512 -binary "$archive" | base64 -w0)" = "$INTEGRITY" || {
+            echo "::error::The downloaded tarball does not match the tested release candidate"
+            exit 1
+          }
+          tar -xzOf "$archive" package/package.json | node -e '
+            const p = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (p.name !== "cubrid-client" || p.version !== process.env.VERSION || p.gitHead !== process.env.COMMIT) {
+              throw new Error("Packed name, version or gitHead does not match the reviewed release");
+            }
+          '
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+      # Advisories can appear while the production approval is pending. Fail
+      # before the immutable tag exists, never after it. Dev dependencies are
+      # included. An existing release (recovery or retry) or an already
+      # published version is not blocked here. The audit ignores the .npmrc
+      # that setup-node wrote with an auth token line.
+      - name: Audit dependencies again before creating the release
+        if: ${{ inputs.recovery_tag == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_TAG: ${{ needs.candidate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$EXPECTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "::notice::Release $EXPECTED_TAG already exists; not auditing again."
+            exit 0
+          fi
+          if npm view "cubrid-client@${EXPECTED_TAG#v}" version >/dev/null 2>&1; then
+            echo "::notice::$EXPECTED_TAG is already on npm; not auditing again."
+            exit 0
+          fi
+          npm audit --audit-level=high --userconfig /dev/null --registry=https://registry.npmjs.org/
       - name: Create immutable version tag and reviewed GitHub Release
         if: ${{ inputs.recovery_tag == '' }}
         env:
@@ -241,7 +297,12 @@ jobs:
           set -euo pipefail
           # Candidate job has already checked version/manifest, absence of
           # prior tag/npm release, and the matching merged Release Please PR.
-          # Every live DB, TLS, Node/npm smoke, audit and API check also passed.
+          # Every live DB, TLS, Node/npm smoke, Cookbook, audit and API check passed.
+          if (( GITHUB_RUN_ATTEMPT > 1 )) && gh release view "$EXPECTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            # The next checkout verifies that the existing tag matches the tested commit.
+            echo "::notice::Reusing the existing release $EXPECTED_TAG on this retry."
+            exit 0
+          fi
           gh release create "$EXPECTED_TAG" --repo "$GH_REPO" \
             --target "$CANDIDATE_SHA" \
             --title "cubrid-client $EXPECTED_TAG" \
@@ -270,16 +331,13 @@ jobs:
         with:
           ref: ${{ steps.target.outputs.tag }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
-          cache: npm
-      - run: npm ci
-      - name: Verify tagged package, lockfile and manifest versions
+      - name: Verify tag commit, package, lockfile and manifest versions
         env:
           RELEASE_TAG: ${{ steps.target.outputs.tag }}
+          TESTED_COMMIT: ${{ steps.archive.outputs.commit }}
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_COMMIT"
           node -e '
             const p = require("./package.json");
             const lock = require("./package-lock.json");
@@ -292,15 +350,7 @@ jobs:
               process.exit(1);
             }
           '
-      - name: Verify exact tagged contents
-        run: |
-          npm audit --audit-level=high
-          npm run typecheck
-          npm test
-          npm run build
-          npm run api:check
           node scripts/verify-release-notes.mjs
-          npm pack --dry-run
       - name: Publish curated GitHub Release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -340,12 +390,16 @@ jobs:
         # Requires npm package owner to configure Trusted Publisher:
         # cubrid-lab / cubrid-client / publish.yml / production,
         # with the direct npm publish operation explicitly allowed.
-        run: npm publish --access public
+        env:
+          TARBALL_NAME: ${{ needs.release-validation.outputs.tarball }}
+        run: npm publish "$RUNNER_TEMP/release-candidate/$TARBALL_NAME" --access public --ignore-scripts
       - name: Verify npm and GitHub release consistency after publication
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.target.outputs.tag }}
+          INTEGRITY: ${{ needs.release-validation.outputs.integrity }}
+          TESTED_COMMIT: ${{ steps.archive.outputs.commit }}
         shell: bash
         run: |
           set -euo pipefail
@@ -355,9 +409,15 @@ jobs:
           # document (max-age 300) without this version (#329). Allow up to
           # 10 minutes for registry propagation.
           for (( attempt=1; attempt<=60; attempt++ )); do
-            published=$(npm view "cubrid-client@$version" version --prefer-online 2>/dev/null || true)
-            if [[ "$published" == "$version" ]]; then
-              echo "Verified GitHub Release $RELEASE_TAG and npm cubrid-client@$version" >> "$GITHUB_STEP_SUMMARY"
+            if published=$(npm view "cubrid-client@$version" version dist.integrity gitHead --json --prefer-online 2>/dev/null) && [[ -n "$published" ]]; then
+              PUBLISHED="$published" VERSION="$version" node -e '
+                const p = JSON.parse(process.env.PUBLISHED);
+                if (p.version !== process.env.VERSION || p["dist.integrity"] !== process.env.INTEGRITY ||
+                    p.gitHead !== process.env.TESTED_COMMIT) {
+                  throw new Error("Registry version, tarball integrity or gitHead does not match the tested release");
+                }
+              '
+              echo "Verified GitHub Release $RELEASE_TAG and npm cubrid-client@$version ($INTEGRITY)" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { createServer, type Socket as NetSocket, type Server } from "node:net";
 import test, { type TestContext } from "node:test";
 
-import { type CubridPool, createPool } from "../src/client/pool.js";
+import { CubridPool, createPool } from "../src/client/pool.js";
 import { ConnectionError } from "../src/errors/connection-error.js";
 import { QueryError } from "../src/errors/query-error.js";
 import { ReadTimeoutError } from "../src/errors/read-timeout-error.js";
@@ -727,6 +727,19 @@ test("pool: a transaction whose rollback failed is closed, not reused", async ()
 test("pool: per-call transaction options other than the pool's close the connection afterwards", async () => {
   const { pool, connections, destroyed } = setup({ isolationLevel: "repeatable read" });
 
+  assert.equal(pool.supportsTransactionIsolation, true);
+  const wrapper = Object.create(pool) as typeof pool;
+  wrapper.transaction = (callback) => pool.transaction(callback);
+  assert.equal(wrapper.supportsTransactionIsolation, false);
+  const originalTransaction = CubridPool.prototype.transaction;
+  try {
+    CubridPool.prototype.transaction = () => {
+      throw new Error("replacement transaction");
+    };
+    assert.equal(pool.supportsTransactionIsolation, false);
+  } finally {
+    CubridPool.prototype.transaction = originalTransaction;
+  }
   await pool.transaction(async (tx) => tx.query("SAME"), { isolationLevel: "repeatable read" });
   assert.deepEqual(destroyed(), []);
   // Applied once, when the connection was opened.

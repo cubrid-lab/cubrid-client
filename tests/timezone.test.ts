@@ -111,6 +111,39 @@ test("local (default): the same fields become a different instant under each TZ"
   assert.equal(instants.size, 3);
 });
 
+test("local: a DST gap in 2000 does not change valid clock fields in the decoded year", () => {
+  withTZ("America/New_York", () => {
+    // April 2 at 02:30 fell in the spring gap in 2000 but exists in 2024.
+    assert.equal(
+      new PacketReader(shorts(2024, 4, 2, 2, 30, 45, 123)).parseDatetime().toISOString(),
+      "2024-04-02T06:30:45.123Z",
+    );
+    assert.equal(
+      new PacketReader(shorts(2024, 4, 2, 2, 30, 45)).parseTimestamp().toISOString(),
+      "2024-04-02T06:30:45.000Z",
+    );
+  });
+});
+
+test("local: years 1 to 99 keep their date and clock fields", () => {
+  withTZ("America/New_York", () => {
+    // Year 4 is a leap year and must keep its February 29.
+    const date = new PacketReader(shorts(4, 2, 29, 23, 59, 45, 123)).parseDatetime();
+    assert.deepEqual(
+      [
+        date.getFullYear(),
+        date.getMonth() + 1,
+        date.getDate(),
+        date.getHours(),
+        date.getMinutes(),
+        date.getSeconds(),
+        date.getMilliseconds(),
+      ],
+      [4, 2, 29, 23, 59, 45, 123],
+    );
+  });
+});
+
 test("utc: a Date parameter written and read back is the same instant under every TZ", () => {
   const sent = new Date(Date.UTC(2024, 1, 29, 23, 59, 59, 999));
   for (const zone of ZONES) {

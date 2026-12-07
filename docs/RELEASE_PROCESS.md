@@ -45,12 +45,12 @@ What a release must prove, and which check proves it, is defined in
 
 A release PR that modifies `.release-please-manifest.json` or `CHANGELOG.md`
 automatically runs the **full Reviewed release validation gate**. It uses the
-four CUBRID 10.2/11.0/11.2/11.4 broker images rather than only the routine
-11.4 PR lane, plus real SSL=ON and Node 18/20/22/24/26 packaged consumer
-verification. Do not confuse the PR's proposed merge SHA with the final
-post-merge commit: the manual publish workflow revalidates that exact commit
-before tagging. Ordinary source PRs retain the existing faster 11.4 smoke
-and their own CI.
+four CUBRID 10.2/11.0/11.2/11.4 broker images plus real SSL=ON, Node
+18/20/22/24/26 packed consumer checks and the
+[TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript)
+exercising the tarball against CUBRID 11.4. The publication workflow
+revalidates the final post-merge commit before tagging. Ordinary source PRs
+retain the existing faster 11.4 smoke and their own CI.
 
 
 The [v1.2.0 release decision record](RELEASE_DECISION.md) lists the
@@ -93,7 +93,9 @@ retained and no Release is created for it.
 2. Review the candidate notes and supported/unsupported behavior. The release
    PR automatically runs the **full four-version CUBRID matrix**, real
    CUBRID 11.4 SSL=ON certificate checks, the four-version JDBC parity comparison, Node 18/20/22/24/26 packed ESM/CJS
-   smoke, API declaration verification, offline tests and security scans.
+   smoke, API declaration verification, offline tests and security scans. The
+   TypeScript Cookbook runs its first connection and order API on CUBRID 11.4
+   with the release tarball installed and a pinned Drizzle companion.
    Never merge while a required check has failed, been skipped or is absent.
 3. **Merging the reviewed Release Please PR into `main` automatically
    triggers `Publish verified npm release`**. The workflow first verifies
@@ -107,9 +109,33 @@ retained and no Release is created for it.
    ([#330](https://github.com/cubrid-lab/cubrid-client/issues/330)).
 4. The same automatic job repeats Node 18/20/22/24/26 preflight checks, high
    severity dependency audit and the complete four-version live database,
-   TLS and packed npm consumer validation on the **exact main commit**.
-   Any failure blocks tag creation and npm publication.
+   TLS and packed npm consumer validation on the **exact main commit**. One job
+   builds the release tarball and records its SHA-512 integrity and source
+   commit. Node smoke and Cookbook jobs install that same tarball. Cookbook
+   must confirm the driver fixes under both Asia/Seoul and America/New_York
+   and the minimum and current Drizzle ORM peers. The reusable workflow and
+   its recipe checkout both use the same pinned Cookbook commit; CI rejects a
+   mismatch. Releases and recovery runs depend on that commit staying
+   reachable in the Cookbook repository: if it is deleted or becomes
+   unreachable, validation cannot run and nothing is published. Keep it on a
+   branch or tag that is not removed. Any failure blocks tag creation and npm
+   publication.
 5. After every gate succeeds, the protected `production` environment
+   repeats `npm audit --audit-level=high` against the public registry, because
+   advisories can appear while approval is pending. It gates on **all
+   dependencies, including dev dependencies**, even though they are not
+   installed by package users. It runs before the tag exists, so a failure
+   leaves no tag or GitHub Release. A re-run audits the same release commit's
+   lockfile, so a lockfile fix merged later does not reach it, and Release
+   Please does not propose the next version while this one is unpublished.
+   Unless the advisory is withdrawn or revised, a maintainer has to decide
+   how to proceed. This second audit is skipped when the release already
+   exists (`recovery_tag` or a re-run) or the version is already on npm.
+   A `recovery_tag` run or a re-run of all jobs still runs the preflight and
+   validation audits against the release commit's lockfile, so the same
+   advisory blocks it. Re-running only the failed publish job reuses the
+   earlier successful jobs and does not audit again.
+   The environment then
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
    version/changelog PR generator**, while the publication job independently
@@ -124,11 +150,11 @@ retained and no Release is created for it.
    GitHub permissions. The published package's GitHub source must match
    this repository. **If the environment requires reviewers, GitHub still
    requests approval**; the automated trigger does not bypass protection.
-6. The release job checks out the immutable tag and re-verifies the
-   versions, API declarations, tests, package and audited dependencies,
-   publishes the emoji-free curated Release notes under the title
-   `cubrid-client vX.Y.Z`, then publishes the package. Finally it verifies
-   that the exact version appears both in GitHub Releases and npm,
+6. The release job verifies the tested tarball's integrity, name, version and
+   `gitHead` before creating the GitHub Release. It then checks out the immutable
+   tag and verifies its commit and version files, applies the reviewed notes
+   under the title `cubrid-client vX.Y.Z`, and publishes the tested file. Finally
+   it verifies the GitHub Release and the npm version, `gitHead` and integrity,
    revalidating the npm cache and allowing up to 10 minutes for registry
    propagation ([#329](https://github.com/cubrid-lab/cubrid-client/issues/329)).
 7. If validation fails **before a tag was created**, for example on a
@@ -149,8 +175,19 @@ retained and no Release is created for it.
 8. If npm publication fails **after a tag was created**, investigate the
    cause and use **Actions → Publish verified npm release → Run workflow**,
    `confirmation=PUBLISH`, `recovery_tag=vX.Y.Z`. The workflow validates
-   that immutable tag instead of creating another release or changing tag
-   history. This manual path is for recovery, not the standard release.
+   that immutable tag through the same checks. A historical candidate that
+   fails a current Cookbook check stays blocked. A manual dispatch can run
+   newer workflow code from `main`. The archive's `gitHead` still has to match
+   the recovery tag, and the registry's integrity has to match that archive.
+   If only the post-publication integrity check fails, rerun that failed job
+   from the same workflow run to verify the original archive. A fresh run
+   can stop early when it sees the published version and its GitHub Release.
+   **Limit:** `recovery_tag` cannot succeed for a version that an earlier
+   workflow published from the checked-out folder (v1.6.0 and earlier, and any
+   later version published that way). Its published `package.json` has no
+   `gitHead`, while the archive built now embeds it, so the integrity check
+   always fails. Do not bypass the check. Compare the registry's version and
+   `gitHead` with the tag by hand (`npm view cubrid-client@X.Y.Z version gitHead`).
 9. Release Please does **not** propose the following version until the
    current `package.json` version has both a GitHub Release and the **exact
    corresponding public npm version**. Missing or unavailable registry data

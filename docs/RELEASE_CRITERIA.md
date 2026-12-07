@@ -25,7 +25,8 @@ job succeeds.
 | 7 | Transactions, concurrency and TLS | The live suite (transaction ownership, lock timeouts, concurrent queries) and `live-cubrid-tls.yml` (SSL=ON with a trusted CA, plus rejection of an untrusted certificate and a wrong host) | A failing live case |
 | 8 | The package works as installed | The packed `npm pack` tarball is installed and imported as CJS and ESM on Node 18, 20, 22, 24 and 26 | An import failure on any supported Node line |
 | 9 | No known high-severity dependency | `npm audit --audit-level=high` before tagging | An advisory at or above high |
-| 10 | The npm artifact is the reviewed commit | `publish.yml` publishes through Trusted Publishing with provenance, then checks that the exact version exists on npm | npm `gitHead` differs from the tag commit, or the version is missing |
+| 10 | The npm artifact is the reviewed commit | `publish.yml` publishes the tested tarball through Trusted Publishing with provenance, then checks its version, SHA-512 integrity and `gitHead` on npm | A mismatch with the tested file or tagged commit, or a missing version |
+| 11 | The driver's public APIs work in a real application | The [TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript) installs the same tarball and runs basic examples and the Drizzle order API on CUBRID 11.4 in Asia/Seoul and America/New_York | A missing artifact, a failing example, or a failing package or time-zone combination |
 
 Test counts, coverage percentages, a pushed tag or a green ordinary PR run are
 **not** release evidence on their own. In particular, the `CI gate` check on

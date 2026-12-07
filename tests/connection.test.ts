@@ -292,6 +292,25 @@ test("CASConnection connect — socket error (ECONNREFUSED)", async () => {
   );
 });
 
+test("CASConnection connect — error message brackets an IPv6 host", async () => {
+  const ipv6 = new CASConnection({ ...DEFAULT_CONFIG, host: "::1", port: 19999 });
+  await assert.rejects(
+    () => ipv6.connect(),
+    (err: Error) => {
+      assert.match(err.message, /^Failed to connect to \[::1\]:19999: /);
+      return true;
+    },
+  );
+  const ipv4 = new CASConnection({ ...DEFAULT_CONFIG, host: "127.0.0.1", port: 19999 });
+  await assert.rejects(
+    () => ipv4.connect(),
+    (err: Error) => {
+      assert.match(err.message, /^Failed to connect to 127\.0\.0\.1:19999: /);
+      return true;
+    },
+  );
+});
+
 // ---------------------------------------------------------------------------
 // send() / recv() / sendAndRecv()
 // ---------------------------------------------------------------------------
