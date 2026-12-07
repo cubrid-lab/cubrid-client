@@ -188,12 +188,12 @@ assertion in the `Buffer` test. Both first ran in CI in a manual dispatch of the
 | Consumer: behavior relied on | Status | Test | What the assertion checks |
 | --- | --- | --- | --- |
 | drizzle-cubrid: reads the private `config.timezone`, `connection.utcDates` and `constructor.name` when the public `timezone` is missing | **Unsupported** | none | Private fields and class names are not 1.x contract and can change in any release. The public `timezone` getter exists from 1.5.0; drizzle-cubrid reads the private fields only for 1.4.x. |
-| drizzle-cubrid: `transaction.length >= 2` means `transaction()` takes options | **Unsupported** | none | Function arity is not contract (it is 2 on `CubridClient` and `CubridPool` in 1.7.0). From 1.7.0 the `supportsTransactionIsolation` getter declares the option; it is unit-tested in `tests/client.test.ts` and `tests/pool.test.ts`, not live. drizzle-cubrid `441e32b` reads the getter first and falls back to arity only for older clients |
-| drizzle-cubrid: `TransactionError` keeps a callback's error as `cause` | Live | "transaction callback with rollback on error" | The rejection's `cause` is the thrown `Error`, and the row the callback inserted is gone |
+| drizzle-cubrid: `transaction.length >= 2` means `transaction()` takes options | **Unsupported** | none | Function arity is not contract (it is 2 on `CubridClient` and `CubridPool` in 1.7.0). From 1.7.0 the `supportsTransactionIsolation` getter declares the option; it is unit-tested in `tests/client.test.ts` and `tests/pool.test.ts`, not live. drizzle-cubrid `441e32b` reads the getter first and falls back to arity only for older clients. |
+| drizzle-cubrid: `TransactionError` keeps a callback's error as `cause` | Live | "transaction callback with rollback on error" | The rejection's `cause` is an `Error` with the thrown message, and the row the callback inserted is gone |
 | drizzle-cubrid: `TransactionError.rollbackError` | Live, rollback failure injected | "rollback and close failures keep the original error and discard the work" | `instanceof TransactionError`, `cause` is the callback's error, `rollbackError` and `closeError` hold the injected failures, and nothing was committed. The failure is injected by wrapping the adapter; the server is real |
 | drizzle-cubrid: `TransactionError.kind` | Live | "a failure inside transaction() stays a TransactionError with the same details" | A duplicate key inside `transaction()` rejects with `instanceof TransactionError`, `kind` `"unique-violation"`, `code` -670 and `origin` `"server"` |
-| drizzle-cubrid: `lastInsertId` is left out when there is none | Live | "an INSERT into a table without AUTO_INCREMENT reports no id, not an earlier one"; "tables A and B that both generate 1: generatedKeys reports both, the default only A" | `deepEqual` from `node:assert/strict` against `{ affectedRows }`, so the key is absent, not `undefined`: with and without `{ generatedKeys: true }`, from `execute()` and `executePrepared()` |
-| drizzle-cubrid: `stream()`'s `return()` closes the cursor on early exit | Live, through `break` | "a break releases the handle and the table lock of the autocommit transaction"; "a throw from the loop body releases the table lock too" | `break` and a throw call the iterator's `return()`; the table lock is released and the next query on the client works. No test here calls `return()` directly; drizzle-cubrid's live "releases the pool connection when the loop breaks, throws or the iterator is returned" does, on 11.4 only |
+| drizzle-cubrid: `lastInsertId` is left out when there is none | Live | "an INSERT into a table without AUTO_INCREMENT reports no id, not an earlier one"; "tables A and B that both generate 1: generatedKeys reports both, the default only A" | `deepEqual` from `node:assert/strict` against `{ affectedRows }`, so the key is absent, not `undefined`: from `execute()` with and without `{ generatedKeys: true }`, and from `executePrepared()` with it |
+| drizzle-cubrid: `stream()`'s `return()` closes the cursor on early exit | Live, through `break` | "a break releases the handle and the table lock of the autocommit transaction"; "a throw from the loop body releases the table lock too" | `break` and a throw call the iterator's `return()`; the table lock is released in both cases, and after `break` the next query on the client works. No test here calls `return()` directly; drizzle-cubrid's live "releases the pool connection when the loop breaks, throws or the iterator is returned" does, on 11.4 only |
 | drizzle-cubrid: `Buffer` binary parameters | Live; one assertion added for #300 | "a plain Uint8Array stores the same bits as an equal Buffer on both paths (#309)" | A `Buffer` written to BIT(16) and BIT VARYING(64) by `query()` reads back as an equal `Buffer` (the assertion added for #300, first run in [run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836); before it, the test compared the paths with each other only), and a `Uint8Array` stores the same bits through `query()`, `queryPrepared()` and `executeMany()`. "Buffer only" is drizzle-cubrid's own rule: the client also accepts a plain `Uint8Array` since 1.6.0 (#309) |
 | drizzle-cubrid: arrays are refused as parameters (literal path) | Live | "NaN, Infinity, an invalid Date, arrays and objects are refused and change nothing" | `[1, 2]` rejects with `QueryError` from `execute()` and `query()`, and the rows are unchanged |
 | drizzle-cubrid: arrays are refused as parameters (prepared path) | Live, added for #300 | "an array parameter is refused by queryPrepared() and executePrepared() and changes nothing" | `[]`, `[2]` and `[1, 2]` reject with `QueryError` from `queryPrepared()` and `executePrepared()`, and the table is unchanged. Before this test, only `{ secret: 1 }` was checked, in `tests/protocol-oracles.test.ts` without a server. It fails when arrays are bound as NULL (checked locally). CI: [run 47819957836](https://github.com/cubrid-lab/cubrid-client/actions/runs/47819957836), all four versions |
@@ -201,15 +201,22 @@ assertion in the `Buffer` test. Both first ran in CI in a manual dispatch of the
 | drizzle-cubrid: BIGINT as a `bigint` | Live; JDBC parity | "data type round-trips"; case `bigint-ranges` | `typeof` is `"bigint"` and 2^63-1 is exact; the parity case checks the `Long`/`bigint` pair at both ends of the range and at 2^53+1 |
 | drizzle-cubrid: collections as arrays | Live | "SET, MULTISET and SEQUENCE keep their documented semantics and the next column"; "each supported element type decodes like its scalar column" | Each collection column is an array with the documented order and duplicates, and each element type decodes like its scalar column |
 | drizzle-cubrid: `Date` decoding | Live | "timezone utc: date and time values are the same instants under any process TZ"; "a Date written to DATE, TIME, TIMESTAMP and DATETIME reads back as the fixtures" (TZ=UTC, Asia/Seoul, America/Los_Angeles) | With `timezone: "utc"`, DATETIME, TIMESTAMP, DATE and TIME read as the same instants under three process zones, and a bound `Date` reads back with the same `getTime()` |
-| cubrid-mcp: `close()` while a query it gave up on is still pending | Live | "close waits for a query that is still fetching" | `close()` called during a query that needs FETCH: the query still resolves with all its rows, and `close()` resolves after it. `close()` does not cancel the query, so cubrid-mcp's `close()` lasts until the query ends |
-| cubrid-mcp: passes `connectionTimeout` | Partly tested | "connect fails with wrong port"; `tests/connection.test.ts` "CASConnection connect — connection timeout" | Live: every run connects with `connectionTimeout` set, and a refused port rejects with `ConnectionError` (a refusal, not a timeout). The timeout itself is checked in `npm test` against a non-routable address, with no broker. **Untested**: a broker that accepts the TCP connection and then stalls |
+| cubrid-mcp: `close()` while a query it gave up on is still pending | Live | "close waits for a query that is still fetching" | `close()` called during a query that needs FETCH: the query still resolves with all its rows, and `close()` resolves. `close()` does not cancel the query, so cubrid-mcp's `close()` lasts until the query ends |
+| cubrid-mcp: passes `connectionTimeout` | Partly tested | "connect fails with wrong port"; `tests/connection.test.ts` "CASConnection connect — connection timeout" | Live: every run connects with `connectionTimeout` set, and a refused port rejects with `ConnectionError` (a refusal, not a timeout). In `npm test`, a connect to a non-routable address with `connectionTimeout` set and no broker must end in a connect failure (timeout or unreachable), so it does not prove that the timeout fired. **Untested**: a broker that accepts the TCP connection and then stalls |
 | cubrid-benchmark: one statement at a time per client | Live | "consecutive autocommit statements share one session and its state"; "data type round-trips" | Statements awaited one after another on one adapter share one session and its state; on one `createClient()` they write and read back in order |
 
 ## drizzle-cubrid scenarios mapped to live tests (1.x, for #305)
 
 Snapshot of 2026-12-07. drizzle-cubrid `main` at
 [`441e32b`](https://github.com/cubrid-lab/drizzle-cubrid/tree/441e32be05a107ea1d8bf6c769afb01bfe420989)
-(package version 0.3.3, unreleased; npm `latest` is 0.3.2). Its push CI
+(package version 0.3.3). 0.3.3 is released and is npm `latest`: tag `v0.3.3` is
+`1a965f6`, and `441e32b` differs from it only in `ROADMAP.md`,
+`package-lock.json` and one `devDependencies` entry of `package.json`. The tag's
+publish run
+([run 47805289930](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47805289930))
+ran the live suite on the published tarball on CUBRID 11.4.7.1995: 201 of 201
+with the locked peers and 195 of 195 with the floor peers. The push CI of
+`441e32b`
 ([run 47807861238](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238))
 ran these lanes, all on
 `cubrid/cubrid:11.4@sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604`
@@ -224,8 +231,9 @@ with `TZ=Asia/Seoul`:
 | [Node 18 packed consumer](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47807861238/job/146590615717) | none (no server) | 18.20.8 | 1.6.0 | 0.45.4 | pass: CJS and ESM import assertions |
 
 The floor lane has 6 tests fewer because the suite defines different tests for
-cubrid-client 1.4.0: on 1.5.0 and later, three `iterator()` tests per
-transaction client become one "is refused for lack of `stream()`" test. The
+cubrid-client 1.4.0: there, each of the 3 transaction sources registers one "is
+refused for lack of `stream()`" test instead of the three `iterator()` tests run
+on 1.5.0 and later. The
 packed lanes run the same `tests/integration.test.ts` with its `../src/legacy`
 and `../src/native/index` imports pointed at the installed tarball's
 `drizzle-cubrid/legacy` and `drizzle-cubrid`.
@@ -278,7 +286,7 @@ Every cell below has no live test:
 - cubrid-client versions other than 1.4.0 (floor) and 1.6.0 (locked), 1.7.0
   included; drizzle-orm versions other than 0.44.1 and 0.45.4 against a live
   server.
-- The released npm 0.3.2 (tag `v0.3.2`). The rows above are for `441e32b`.
+- npm releases before 0.3.3. The rows above are for `441e32b`.
 
 No data-correctness defect was found while mapping these scenarios, so none was
 filed.
