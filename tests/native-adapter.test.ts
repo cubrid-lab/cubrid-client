@@ -150,8 +150,14 @@ class FakeCASConnection {
     }
   }
 
-  async discardSession(): Promise<void> {
+  /** Counted as CASConnection counts it, here only by discardSession(true). */
+  unknownOutcomes = 0;
+
+  async discardSession(outcomeUnknown = false): Promise<void> {
     this.discardCalls += 1;
+    if (outcomeUnknown) {
+      this.unknownOutcomes += 1;
+    }
     this._isConnected = false;
   }
 
@@ -2798,6 +2804,110 @@ test("a COMMIT answered with -224 rejects as connection-lost with a known outcom
     assert.ok(error instanceof TransactionError);
     assert.equal(error.code, -224);
     assert.equal(error.kind, "connection-lost");
+    assert.equal(error.outcomeUnknown, false);
+    return true;
+  });
+});
+
+// A live 11.2 CAS answered the next statement of an open transaction after
+// `cubrid server restart` with -199, then COMMIT and ROLLBACK with -224, and
+// nothing of the transaction was committed (#362).
+test("a database server restart answered with -199 rejects transaction() as connection-lost", async () => {
+  const { adapter, fakeCAS } = createAdapterWithFakeCAS();
+  const client = new CubridClient(DEFAULT_CONFIG, () => adapter);
+  fakeCAS.queueResponse(buildDMLResponse(20, 1));
+  fakeCAS.queueResponse(buildSimpleResponse(0));
+  fakeCAS.queueResponse(buildServerErrorResponse(-199));
+  fakeCAS.queueResponse(buildServerErrorResponse(-224));
+
+  await assert.rejects(
+    client.transaction(async (tx) => {
+      await tx.query("INSERT INTO t VALUES ('a')");
+      await tx.query("INSERT INTO t VALUES ('b')");
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof TransactionError);
+      assert.equal(error.code, -199);
+      assert.equal(error.origin, "server");
+      assert.equal(error.kind, "connection-lost");
+      // The transaction cannot commit any more, so nothing of it is in doubt.
+      assert.equal(error.outcomeUnknown, false);
+      return true;
+    },
+  );
+
+  assert.deepEqual(endTranTypes(fakeCAS), [EndTranType.ROLLBACK]);
+});
+
+test("a statement of an open transaction answered with -199 has a known outcome", async () => {
+  const { adapter, fakeCAS } = await beginWithOneInsert();
+  fakeCAS.queueResponse(buildServerErrorResponse(-199));
+
+  await assert.rejects(adapter.query("INSERT INTO t VALUES ('b')"), (error: unknown) => {
+    assert.ok(error instanceof QueryError);
+    assert.equal(error.code, -199);
+    assert.equal(error.kind, "connection-lost");
+    assert.equal(error.outcomeUnknown, false);
+    return true;
+  });
+});
+
+// -199 is ER_NET_SERVER_CRASHED, which the CAS raises when its own request to
+// cub_server got no reply. A COMMIT or an autocommit statement may have been
+// committed by then, so the outcome is unknown.
+test("a COMMIT answered with -199 rejects as connection-lost with an unknown outcome", async () => {
+  const { adapter, fakeCAS } = await beginWithOneInsert();
+  fakeCAS.queueResponse(buildServerErrorResponse(-199));
+
+  await assert.rejects(adapter.commit(), (error: unknown) => {
+    assert.ok(error instanceof TransactionError);
+    assert.equal(error.code, -199);
+    assert.equal(error.kind, "connection-lost");
+    assert.equal(error.outcomeUnknown, true);
+    return true;
+  });
+  // Ended like a lost COMMIT reply: dropped, counted, and back in autocommit.
+  assert.equal(fakeCAS.discardCalls, 1);
+  assert.equal(fakeCAS.unknownOutcomes, 1);
+  assertAutocommitResumed(adapter);
+});
+
+test("transaction() whose COMMIT is answered with -199 reports an unknown outcome", async () => {
+  const { adapter, fakeCAS } = createAdapterWithFakeCAS();
+  const client = new CubridClient(DEFAULT_CONFIG, () => adapter);
+  fakeCAS.queueResponse(buildDMLResponse(20, 1));
+  fakeCAS.queueResponse(buildSimpleResponse(0));
+  fakeCAS.queueResponse(buildServerErrorResponse(-199));
+
+  await assert.rejects(
+    client.transaction(async (tx) => {
+      await tx.query("INSERT INTO t VALUES ('a')");
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof TransactionError);
+      assert.equal(error.kind, "connection-lost");
+      assert.equal(error.outcomeUnknown, true);
+      return true;
+    },
+  );
+});
+
+test("an autocommit statement answered with -199 has an unknown outcome", async () => {
+  const { adapter, fakeCAS } = createAdapterWithFakeCAS();
+  fakeCAS.queueResponse(buildServerErrorResponse(-199));
+
+  await assert.rejects(adapter.query("INSERT INTO t VALUES (1)"), (error: unknown) => {
+    assert.ok(error instanceof QueryError);
+    assert.equal(error.code, -199);
+    assert.equal(error.kind, "connection-lost");
+    assert.equal(error.outcomeUnknown, true);
+    return true;
+  });
+
+  // The same number from the CAS process is a different error.
+  fakeCAS.queueResponse(buildErrorResponse(-199, "from the CAS"));
+  await assert.rejects(adapter.query("INSERT INTO t VALUES (2)"), (error: unknown) => {
+    assert.ok(error instanceof QueryError);
     assert.equal(error.outcomeUnknown, false);
     return true;
   });

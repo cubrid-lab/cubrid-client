@@ -1120,6 +1120,20 @@ declare class NativeCubridAdapter implements DriverAdapter {
     private dropSessionIfTransactionEnded;
     /** Retain a failed first statement's session so reconnection cannot hide it. */
     private bindSessionLostByFirstStatement;
+    /**
+     * -199 answering a request that commits, COMMIT or a statement sent with the
+     * autocommit flag: cub_server may have committed it before the CAS lost the
+     * reply (#362). It ends like a lost reply would: the session is dropped and
+     * counted as an unknown outcome, which every later report of it reads.
+     */
+    private dropSessionIfCommitLost;
+    /**
+     * After -199 the CAS has lost cub_server, so unlike after -72 its session is
+     * not healthy: a live 11.2 CAS answered the next statement with -224. A commit()
+     * or rollback() that ends the transaction without a successful ROLLBACK drops
+     * it. Every reply is in hand, so this adds no unknown outcome.
+     */
+    private dropSessionIfServerLost;
     private recordTransactionAbort;
     /** Whether a request of the open manual transaction has an unknown outcome. */
     private transactionOutcomeUnknown;
@@ -1810,7 +1824,9 @@ declare class CubridTransaction implements ArrayRowQueryable, ResultTransactionC
  * - `connection-lost`: the connection went away, or the server process died or
  *   restarted and took the transaction with it. Without a `code`, the outcome of
  *   a request in flight is unknown. With `-111` or `-224` the CAS replied with a
- *   database server error, so the request is not in doubt; see `outcomeUnknown`.
+ *   database server error, so the request is not in doubt. With `-199` the CAS
+ *   lost the server during the request: only a COMMIT, or an autocommit
+ *   statement's own commit, is in doubt; see `outcomeUnknown`.
  * - `read-timeout`: the client gave up waiting, see `ReadTimeoutError`.
  * - `stream-busy`: the client refused a statement that waited behind a `stream()`
  *   whose consumer stopped asking for rows. Nothing was sent.

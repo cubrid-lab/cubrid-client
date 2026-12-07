@@ -73,7 +73,9 @@ inside a transaction, after which the CAS closed its socket, so no session lost 
 settings without the client opening a new one. A later run on 11.4 (#306) saw a
 different reply: the CAS answered every request of the open transaction, `ROLLBACK`
 included, with `-224` and kept the socket, and outside a transaction it reconnected
-to the database server on its own. Either way the transaction is gone.
+to the database server on its own. On 11.2.9 (#362) the first statement of the open
+transaction after the restart got `-199` and the following `COMMIT` `-224`, or
+`-111` when `COMMIT` was the first request. Either way the transaction is gone.
 
 An autocommit SELECT closed before its last row therefore stays in a transaction:
 it keeps its table lock and its CAS, and a second session's `ALTER TABLE` waits,

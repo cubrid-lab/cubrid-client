@@ -20,6 +20,9 @@ const SERVER_ERROR_KINDS: ReadonlyMap<number, CubridErrorKind> = new Map([
   [-111, "connection-lost"], // ER_TM_SERVER_DOWN_UNILATERALLY_ABORTED: cub_server died.
   [-165, "authentication"], // ER_AU_INVALID_USER
   [-171, "authentication"], // ER_AU_INVALID_PASSWORD
+  // ER_NET_SERVER_CRASHED: the CAS lost cub_server during its request. Reported by
+  // a live 11.2 server after `cubrid server restart` (#362); see isLostServerRequest().
+  [-199, "connection-lost"],
   // ER_OBJ_NO_CONNECT: the CAS lost cub_server to a restart, and the transaction
   // with it. Reported by a live 11.4 server after `cubrid server restart` (#306).
   [-224, "connection-lost"],
@@ -67,11 +70,31 @@ export class CasReplyError extends Error {
  */
 const SERVER_ABORTED_TRANSACTION = -72;
 
+/**
+ * ER_NET_SERVER_CRASHED. It does not come from cub_server: the CAS raises it
+ * when its own request to cub_server failed on the wire, before or after
+ * cub_server received it (network_cl.c), and aborts its side of the transaction
+ * (tran_abort_only_client()). So the open transaction is lost as after -72, but
+ * a request that could commit, a COMMIT or a statement sent with the autocommit
+ * flag, may have been committed before the reply was lost.
+ */
+const LOST_SERVER_REQUEST = -199;
+
+/** A server reply saying the open transaction is gone: -72, or -199 (#362). */
 export function isServerTransactionAbort(error: unknown): error is CasReplyError {
   return (
     error instanceof CasReplyError &&
     error.origin === "server" &&
-    error.code === SERVER_ABORTED_TRANSACTION
+    (error.code === SERVER_ABORTED_TRANSACTION || error.code === LOST_SERVER_REQUEST)
+  );
+}
+
+/** The server's -199 reply itself. */
+export function isLostServerRequest(error: unknown): error is CasReplyError {
+  return (
+    error instanceof CasReplyError &&
+    error.origin === "server" &&
+    error.code === LOST_SERVER_REQUEST
   );
 }
 
@@ -103,8 +126,8 @@ export interface ExecuteManyError extends Readonly<CubridErrorDetails> {}
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the interface only declares the readonly error details the constructor assigns
 export class ExecuteManyError extends Error {
   /**
-   * A set that failed with -72, if any: the server then rolled back the whole
-   * transaction. With autocommit off the CAS fails the whole request instead, so
+   * A set that failed with -72 or -199, if any: the whole transaction is then
+   * gone. With autocommit off the CAS fails the whole request instead, so
    * this is defensive, but such a set must never let a later commit through.
    */
   readonly serverAbort: CasReplyError | undefined;
