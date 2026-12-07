@@ -16,8 +16,8 @@
  *   restarted and took the transaction with it. Without a `code`, the outcome of
  *   a request in flight is unknown. With `-111` or `-224` the CAS replied with a
  *   database server error, so the request is not in doubt. With `-199` the CAS
- *   lost the server during the request, so a COMMIT or an autocommit statement is
- *   in doubt; see `outcomeUnknown`.
+ *   lost the server during the request: only a COMMIT, or an autocommit
+ *   statement's own commit, is in doubt; see `outcomeUnknown`.
  * - `read-timeout`: the client gave up waiting, see `ReadTimeoutError`.
  * - `stream-busy`: the client refused a statement that waited behind a `stream()`
  *   whose consumer stopped asking for rows. Nothing was sent.

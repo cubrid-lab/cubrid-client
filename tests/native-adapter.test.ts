@@ -150,8 +150,14 @@ class FakeCASConnection {
     }
   }
 
-  async discardSession(): Promise<void> {
+  /** Counted as CASConnection counts it, here only by discardSession(true). */
+  unknownOutcomes = 0;
+
+  async discardSession(outcomeUnknown = false): Promise<void> {
     this.discardCalls += 1;
+    if (outcomeUnknown) {
+      this.unknownOutcomes += 1;
+    }
     this._isConnected = false;
   }
 
@@ -2860,6 +2866,10 @@ test("a COMMIT answered with -199 rejects as connection-lost with an unknown out
     assert.equal(error.outcomeUnknown, true);
     return true;
   });
+  // Ended like a lost COMMIT reply: dropped, counted, and back in autocommit.
+  assert.equal(fakeCAS.discardCalls, 1);
+  assert.equal(fakeCAS.unknownOutcomes, 1);
+  assertAutocommitResumed(adapter);
 });
 
 test("transaction() whose COMMIT is answered with -199 reports an unknown outcome", async () => {
@@ -2868,7 +2878,6 @@ test("transaction() whose COMMIT is answered with -199 reports an unknown outcom
   fakeCAS.queueResponse(buildDMLResponse(20, 1));
   fakeCAS.queueResponse(buildSimpleResponse(0));
   fakeCAS.queueResponse(buildServerErrorResponse(-199));
-  fakeCAS.queueResponse(buildServerErrorResponse(-224));
 
   await assert.rejects(
     client.transaction(async (tx) => {

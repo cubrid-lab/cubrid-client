@@ -909,8 +909,10 @@ export class NativeCubridAdapter implements DriverAdapter {
       this.assertTransactionSession(cas);
       this.endTransaction();
     } catch (error) {
-      const outcomeUnknown = this.transactionOutcomeUnknown(cas) || isLostServerRequest(error);
+      await this.dropSessionIfCommitLost(cas, error);
+      const outcomeUnknown = this.transactionOutcomeUnknown(cas);
       this.recordTransactionAbort(error);
+      await this.dropSessionIfServerLost(cas);
       this.endTransactionIfSessionLost(cas);
       throw withOutcome(
         mapError("transaction", error, "Failed to commit transaction."),
@@ -939,6 +941,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     } catch (error) {
       const outcomeUnknown = this.transactionOutcomeUnknown(cas);
       this.recordTransactionAbort(error);
+      await this.dropSessionIfServerLost(cas);
       this.endTransactionIfSessionLost(cas);
       throw withOutcome(
         mapError("transaction", error, "Failed to roll back transaction."),
@@ -1153,17 +1156,13 @@ export class NativeCubridAdapter implements DriverAdapter {
         return undefined as T;
       }
       const outcomeUnknown = this.outcomeTracker();
-      // An autocommit statement commits on its own, so -199 leaves it in doubt.
-      const autoCommitted = kind === "query" && this.autoCommit;
       try {
         return await (options && (signal || options.readTimeout !== undefined)
           ? this.runScoped(statement, { signal, readTimeout: options.readTimeout })
           : statement());
       } catch (error) {
         // The caller's abort reason is passed on unchanged, never marked.
-        throw isAbortReason(error, signal)
-          ? error
-          : withOutcome(error, outcomeUnknown() || (autoCommitted && isLostServerRequest(error)));
+        throw isAbortReason(error, signal) ? error : withOutcome(error, outcomeUnknown());
       }
     });
 
@@ -1642,11 +1641,13 @@ export class NativeCubridAdapter implements DriverAdapter {
     }
 
     const deferCommit = (commitAfter || prepared) && this.autoCommit;
+    // The statement commits itself: its reply is the only one that can say it did.
+    const commitsOnExecute = !prepared && this.autoCommit && !deferCommit;
     const { header, payload } = prepared
       ? writePrepare(sql, cas.casInfo, this.charset)
       : writePrepareAndExecute(
           resolvedSql,
-          this.autoCommit && !deferCommit,
+          commitsOnExecute,
           cas.casInfo,
           this.charset,
           generatedKeys,
@@ -1660,8 +1661,10 @@ export class NativeCubridAdapter implements DriverAdapter {
     // Taken after the exchange: sending can replace a session whose CAS has gone,
     // and the statement then ran on the new session that COMMIT must reach.
     let generation = cas.connectionGeneration;
+    let executeReply: Buffer | undefined;
     try {
       const responsePayload = await cas.sendAndRecv(header, payload);
+      executeReply = responsePayload;
       generation = cas.connectionGeneration;
 
       const finished = await this.withQueryHandle(cas, responsePayload, async () => {
@@ -1682,17 +1685,23 @@ export class NativeCubridAdapter implements DriverAdapter {
       }
       return finished;
     } catch (error) {
+      // An error reply holds no handle, and parsing it is the first thing that throws.
+      if (commitsOnExecute && executeReply && readQueryHandle(executeReply) === null) {
+        await this.dropSessionIfCommitLost(cas, error);
+      }
       if (deferCommit) {
         await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(
-          async () => {
+          async (rollbackError: unknown) => {
             // A batch whose sets partly ran may still be on the session, and the next
             // autocommit statement would commit it; the server discards it with the session.
+            // COMMIT was never sent, so a ROLLBACK the server answered leaves nothing in
+            // doubt; only a damaged reply does.
             if (
               discardIfRollbackFails &&
               cas.isConnected &&
               cas.connectionGeneration === generation
             ) {
-              await cas.discardSession(true);
+              await cas.discardSession(!(rollbackError instanceof CasReplyError));
             }
           },
         );
@@ -1810,7 +1819,14 @@ export class NativeCubridAdapter implements DriverAdapter {
     const { header, payload } = writeEndTran(type, cas.casInfo);
     const responsePayload = await cas.sendAndRecvOnSession(generation, header, payload);
     if (responsePayload) {
-      parseSimpleResponse(responsePayload);
+      try {
+        parseSimpleResponse(responsePayload);
+      } catch (error) {
+        if (type === EndTranType.COMMIT) {
+          await this.dropSessionIfCommitLost(cas, error);
+        }
+        throw error;
+      }
     } else if (type === EndTranType.COMMIT) {
       // The session that ran the statement is gone, and so are its changes.
       throw new ConnectionLostError("Connection lost before the statement was committed");
@@ -1992,6 +2008,30 @@ export class NativeCubridAdapter implements DriverAdapter {
       !this.cas.isConnected
     ) {
       this.transactionGeneration = this.cas.connectionGeneration;
+    }
+  }
+
+  /**
+   * -199 answering a request that commits, COMMIT or a statement sent with the
+   * autocommit flag: cub_server may have committed it before the CAS lost the
+   * reply (#362). It ends like a lost reply would: the session is dropped and
+   * counted as an unknown outcome, which every later report of it reads.
+   */
+  private async dropSessionIfCommitLost(cas: CASConnection, error: unknown): Promise<void> {
+    if (isLostServerRequest(error) && cas.isConnected) {
+      await cas.discardSession(true);
+    }
+  }
+
+  /**
+   * After -199 the CAS has lost cub_server, so unlike after -72 its session is
+   * not healthy: a live 11.2 CAS answered the next statement with -224. A commit()
+   * or rollback() that ends the transaction without a successful ROLLBACK drops
+   * it. Every reply is in hand, so this adds no unknown outcome.
+   */
+  private async dropSessionIfServerLost(cas: CASConnection): Promise<void> {
+    if (isLostServerRequest(this.transactionAbort) && cas.isConnected) {
+      await cas.discardSession(false);
     }
   }
 

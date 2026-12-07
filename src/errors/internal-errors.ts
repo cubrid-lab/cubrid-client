@@ -70,27 +70,32 @@ export class CasReplyError extends Error {
  */
 const SERVER_ABORTED_TRANSACTION = -72;
 
+/**
+ * ER_NET_SERVER_CRASHED. It does not come from cub_server: the CAS raises it
+ * when its own request to cub_server failed on the wire, before or after
+ * cub_server received it (network_cl.c), and aborts its side of the transaction
+ * (tran_abort_only_client()). So the open transaction is lost as after -72, but
+ * a request that could commit, a COMMIT or a statement sent with the autocommit
+ * flag, may have been committed before the reply was lost.
+ */
+const LOST_SERVER_REQUEST = -199;
+
+/** A server reply saying the open transaction is gone: -72, or -199 (#362). */
 export function isServerTransactionAbort(error: unknown): error is CasReplyError {
   return (
     error instanceof CasReplyError &&
     error.origin === "server" &&
-    error.code === SERVER_ABORTED_TRANSACTION
+    (error.code === SERVER_ABORTED_TRANSACTION || error.code === LOST_SERVER_REQUEST)
   );
 }
 
-/**
- * ER_NET_SERVER_CRASHED. It does not come from cub_server: the CAS raises it
- * when its own request to cub_server failed on the wire, before or after
- * cub_server received it (network_cl.c). A COMMIT, or an autocommit statement,
- * may therefore have been committed before the reply was lost. Inside a manual
- * transaction the transaction is lost with the connection and cannot commit.
- */
-const LOST_SERVER_REQUEST = -199;
-
-/** `error`, or the details a layer copied from it, is the server's -199. */
-export function isLostServerRequest(error: unknown): boolean {
-  const details = error instanceof Error ? (error as CubridErrorDetails) : undefined;
-  return details?.origin === "server" && details.code === LOST_SERVER_REQUEST;
+/** The server's -199 reply itself. */
+export function isLostServerRequest(error: unknown): error is CasReplyError {
+  return (
+    error instanceof CasReplyError &&
+    error.origin === "server" &&
+    error.code === LOST_SERVER_REQUEST
+  );
 }
 
 /** The socket to the CAS went away, or the session that held a transaction is gone. */
@@ -121,8 +126,8 @@ export interface ExecuteManyError extends Readonly<CubridErrorDetails> {}
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the interface only declares the readonly error details the constructor assigns
 export class ExecuteManyError extends Error {
   /**
-   * A set that failed with -72, if any: the server then rolled back the whole
-   * transaction. With autocommit off the CAS fails the whole request instead, so
+   * A set that failed with -72 or -199, if any: the whole transaction is then
+   * gone. With autocommit off the CAS fails the whole request instead, so
    * this is defensive, but such a set must never let a later commit through.
    */
   readonly serverAbort: CasReplyError | undefined;
