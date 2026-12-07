@@ -49,7 +49,8 @@ until every step is done:
    that each linked line still shows the use described.
 3. Update the snapshot line at the top with the date, the cubrid-client `main`
    commit and the npm `latest` version.
-4. If a consumer's 1.x usage changed, update its file in
+4. If a consumer's 1.x usage changed, add, edit or remove the usage rows in its
+   section, update its file in
    [`tests/consumer-fixtures/`](../tests/consumer-fixtures/), then run
    `npm run typecheck`, `npm run build` and `npm run types:packed`.
 5. Give a newly found consumer that can be pinned its own section under
