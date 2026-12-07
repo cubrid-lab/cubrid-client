@@ -6,6 +6,32 @@
 > unchanged and no runtime code changed. The proposed 2.0 types are mocked in
 > [`tests/v2-api-mock/`](../../tests/v2-api-mock/) and compiled by `npm run typecheck`.
 
+> **Note (2026-12-07): facts below that are out of date.** This note corrects
+> facts only; the proposal and its status are unchanged. See also the matching
+> note in [ADR 0011](../adr/0011-v2-binding-option-and-driver-subpath.md).
+>
+> - [Downstream users](#downstream-users) and the **drizzle-cubrid** paragraph
+>   under [Migration matrix](#migration-matrix) say drizzle-cubrid calls no
+>   `*Prepared` method and no `stream()`, and needs no change for this design.
+>   drizzle-cubrid `main` at
+>   [`8e1f8c2`](https://github.com/cubrid-lab/drizzle-cubrid/tree/8e1f8c203195ef5bae905a34dc19fd38014bec6c)
+>   (peer `cubrid-client >=1.4.0 <2.0.0`) calls `queryPrepared()`,
+>   `executePrepared()`, `stream()` and `transaction(callback, options)`, and
+>   both its entry points default to prepared binding and throw for a client
+>   without `queryPrepared()`. Removing the `*Prepared` methods would break it at
+>   run time unless it moves to the `binding` option first. The current
+>   inventory is [CONSUMER_INVENTORY.md](../CONSUMER_INVENTORY.md#drizzle-cubrid).
+> - `stream()` on the `tx` of `transaction()` and on scopes, and
+>   `StreamOptions.binding`, shipped in 1.5.0
+>   ([#315](https://github.com/cubrid-lab/cubrid-client/pull/315), which closed
+>   #307, a drizzle-cubrid request). The 2.x MINOR row of the
+>   [release plan](#semver-release-plan) and the last
+>   [open question](#open-questions) predate it.
+> - Plain `Uint8Array` parameters shipped in 1.6.0 ([release notes](../releases/v1.6.0.md)). The `Uint8Array` rows
+>   of [Value behavior](#value-behavior-by-binding) and the
+>   [Migration matrix](#migration-matrix), the 2.x MINOR row and the open
+>   question describe the earlier behavior.
+
 Baseline: `main` at `e866323` (2026-11-12), which includes the pool (#92), `executeMany()`
 (#86), `blob()` and `clob()` (#103), the `signal` and `readTimeout` statement
 options (#150), the `charset` option (#238), `generatedKeys` (#247),

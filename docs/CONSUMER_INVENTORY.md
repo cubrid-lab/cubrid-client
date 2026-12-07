@@ -32,6 +32,33 @@ the searches before relying on this page after the snapshot date.
 - Mentions in documents (`showcase` press kits and event appendices,
   `cubrid-rs`, `sqlalchemy-cubrid`) are not consumers and are not listed.
 
+### Refreshing this inventory
+
+Repeat these steps to take a new snapshot. Change nothing else on the page
+until every step is done:
+
+1. Rerun each query in the table above and record the date and result counts.
+   For each npm hit, `npm view <name> dependencies peerDependencies` shows
+   whether it depends on cubrid-client.
+2. Pin each consumer to an exact commit: the default branch head, or for an
+   npm release the `gitHead` from `npm view <name>@<version> gitHead`. If it is
+   empty (as for drizzle-cubrid 0.3.x), use the source commit in the release's
+   npm provenance attestation (`npm view <name>@<version> dist.attestations.url`)
+   or the commit of its release tag. Update
+   the base URLs and every line link in its section to that commit, and recheck
+   that each linked line still shows the use described.
+3. Update the snapshot line at the top with the date, the cubrid-client `main`
+   commit and the npm `latest` version.
+4. If a consumer's 1.x usage changed, add, edit or remove the usage rows in its
+   section, update its file in
+   [`tests/consumer-fixtures/`](../tests/consumer-fixtures/), then run
+   `npm run typecheck`, `npm run build` and `npm run types:packed`.
+5. Give a newly found consumer that can be pinned its own section under
+   [Consumers](#consumers) and its own file in `tests/consumer-fixtures/`, then
+   run the commands in step 4.
+6. Keep consumers that could not be found or pinned under
+   [Limitations](#limitations). Do not drop them silently.
+
 ## Consumers
 
 | Consumer | Kind | Pinned revision | Accepts | Installs | Types against | Fixture |
@@ -142,6 +169,31 @@ this page:
 - cubrid-benchmark runs one statement at a time per client.
 
 These belong to the runtime contract in #300 item 3, against a real broker.
+
+## drizzle-cubrid live matrix (1.x, for #305)
+
+drizzle-cubrid runs its own live matrix in CI and documents it in
+[COMPATIBILITY.md: What is verified, and what is not](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/docs/COMPATIBILITY.md#what-is-verified-and-what-is-not).
+As read on 2026-12-07, the push CI of `8e1f8c2`
+([run 47771918377](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377), package
+version 0.3.2) recorded these results. The image is
+`cubrid/cubrid:11.4@sha256:a8c8792f8092cb4ddf200cf0ab1bb6caac164194d9aec9d6ff2a828c3ec1b604`.
+
+| Lane | CUBRID `version()` | Node | cubrid-client | drizzle-orm | Result |
+| --- | --- | --- | --- | --- | --- |
+| [Live suite on the source](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470174797) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 195 of 195, 0 skipped |
+| [Packed tarball, locked peers](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338457) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 195 of 195, 0 skipped, plus the CJS smoke |
+| [Packed tarball, peer floors](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338518) | 11.4.7.1995 | 22.23.5 | 1.4.0 | 0.44.1 | pass: 195 of 195, 0 skipped, plus the CJS smoke |
+| [Fault injection](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470174831) | 11.4.7.1995 | 22.23.5 | 1.6.0 | 0.45.4 | pass: 22 of 22 |
+| [Node 18 packed consumer](https://github.com/cubrid-lab/drizzle-cubrid/actions/runs/47771918377/job/146470338450) | none (imports only) | 18.20.8 | 1.6.0 (lockfile) | 0.45.4 (lockfile) | pass: CJS and ESM imports |
+
+**Untested** according to that page: CUBRID 10.2, 11.0 and 11.2; Node 18 and 20
+against a live server; cubrid-client versions other than 1.4.0 and 1.6.0;
+drizzle-orm versions other than 0.44.1 and 0.45.4 against a live server.
+This table does not map #305's scenarios (duplicate positional columns,
+generated IDs under concurrent inserts, temporal, collection and binary values)
+to individual tests. Any v2 driver is also untested, because none exists. All
+results above are 1.x evidence only.
 
 ## Not covered here (blocked on ADR 0011)
 

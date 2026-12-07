@@ -15,6 +15,34 @@
 > gains `binding`, and the record's status is unchanged: accepting it remains the
 > maintainers' decision.
 
+> **Note (2026-12-07): facts that changed since 2026-11-12.** This note corrects
+> facts only. The status stays **Proposed**, and no decision below is accepted,
+> rejected or changed by it.
+>
+> - What #307 asked for shipped in [#315](https://github.com/cubrid-lab/cubrid-client/pull/315)
+>   (merged 2026-11-19, first released in 1.5.0): `StreamOptions.binding` and
+>   `stream()` on the `tx` of `transaction()` and on `TransactionScope`.
+> - Plain `Uint8Array` parameters shipped in 1.6.0 ([release notes](../releases/v1.6.0.md)).
+> - The last fact under Context is out of date. drizzle-cubrid is not the only
+>   downstream in the organization:
+>   [CONSUMER_INVENTORY.md](../CONSUMER_INVENTORY.md#consumers) also records
+>   `cubrid-benchmark/typescript`. drizzle-cubrid `main` at
+>   [`8e1f8c2`](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/) declares the peer `cubrid-client >=1.4.0 <2.0.0` and
+>   reaches the driver through `query()`, `queryPrepared()`, `execute()`,
+>   `executePrepared()`, `stream()` and `transaction(callback, options)`
+>   ([CONSUMER_INVENTORY.md](../CONSUMER_INVENTORY.md#drizzle-cubrid) records
+>   the call sites at `0035410`).
+>   Both its entry points default to `binding: 'prepared'` and, when their
+>   session is created for a client without `queryPrepared()`, throw before
+>   sending any statement
+>   ([native](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/src/native/session.ts#L453-L469),
+>   [legacy](https://github.com/cubrid-lab/drizzle-cubrid/blob/8e1f8c203195ef5bae905a34dc19fd38014bec6c/src/session.ts#L198-L210)). Decision 1, as written, would
+>   therefore break that version at run time unless drizzle-cubrid moves to the
+>   `binding` option first. A compile check alone would not show it, because
+>   drizzle-cubrid declares these methods optional in its structural interfaces. The `drizzle-cubrid`
+>   verification box below covers this; how to sequence it is the maintainers'
+>   decision.
+
 ## Context
 
 The 1.x API chooses the binding by method name. `query()`, `queryResult()` and
