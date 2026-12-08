@@ -1530,3 +1530,33 @@ for (const [when, script, destroyAfter] of [
     });
   });
 }
+
+test("executePrepared() whose COMMIT and then ROLLBACK were refused stays false and keeps its session", async () => {
+  await withCas(
+    [
+      [
+        PREPARE_ONE_MARKER,
+        EXECUTE_ONE_ROW,
+        NO_INSERT_ID,
+        serverError(-1, "commit refused"),
+        OK,
+        serverError(-224, "No connection"),
+        INSERT_OK,
+      ],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        const error = await failure(client.executePrepared(ONE_MARKER, [2]));
+        // Unlike executeMany(), it never discards on a refused ROLLBACK, so the
+        // destroy() fallback must not count an outcome here either.
+        assertOutcome(error, false);
+        assert.equal((error as CubridErrorDetails).code, -1);
+        await client.query(STATEMENT("next"));
+        assert.equal(cas.requests.length, 1);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});

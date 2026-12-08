@@ -1715,9 +1715,11 @@ export class NativeCubridAdapter implements DriverAdapter {
           return false;
         });
         // Once the server answered COMMIT with an error, only a ROLLBACK it answered
-        // settles the batch. A destroy() can leave none sent, or tear the session
-        // down before a refusal discards it; nothing else counted the outcome then.
+        // settles the batch, and a refused one discards the session above. A
+        // destroy() can leave none sent, or tear the session down before that
+        // discard; nothing else counted the outcome then, and no session is left.
         if (
+          discardIfRollbackFails &&
           commitSent &&
           error instanceof CasReplyError &&
           !rolledBack &&
