@@ -83,14 +83,21 @@ CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
 The packed ESM, CJS and minimum-peer results come from the `packed-live-cubrid` job of the pinned CI, which installs the packed tarball into a new consumer project outside the checkout and runs the same suite with `scripts/packed-live.mjs`, followed by its CommonJS smoke test. `locked` installs the `package-lock.json` versions of `drizzle-orm` and `cubrid-client`; `floor` installs the lowest versions the peer ranges admit. To reproduce both, from the same pinned checkout and broker:
 
 ```sh
-npm ci && npm run build && mkdir -p packed && npm pack --ignore-scripts --pack-destination packed
-for peers in locked floor; do
-  consumer="$(mktemp -d)/consumer"
-  CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
-    CUBRID_TEST_EXPECT_VERSION=11.4 TZ=Asia/Seoul \
-    node scripts/packed-live.mjs packed/*.tgz "$consumer" "$peers" "$consumer-report" &&
-    node scripts/check-live-results.mjs "$consumer-report/live-results.json" || break
-done
+# A subshell with set -e: any failed step stops it with a non-zero status.
+(
+  set -eu
+  rm -rf packed && mkdir packed
+  npm ci
+  npm run build
+  npm pack --ignore-scripts --pack-destination packed
+  for peers in locked floor; do
+    consumer="$(mktemp -d)/consumer"
+    CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
+      CUBRID_TEST_EXPECT_VERSION=11.4 TZ=Asia/Seoul \
+      node scripts/packed-live.mjs packed/*.tgz "$consumer" "$peers" "$consumer-report"
+    node scripts/check-live-results.mjs "$consumer-report/live-results.json"
+  done
+)
 ```
 
 For a Drizzle transaction that fits one callback, follow drizzle-cubrid's [native transaction contract](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/docs/NATIVE_API.md#transactions) (`db.transaction()`, nested `tx.transaction()` savepoints, isolation levels). When the caller must decide commit or rollback outside a callback, use `client.beginTransactionScope()` and end the returned handle explicitly; `drizzle(scope)` can send statements through that handle, but the scope has no callback `transaction()`, so that adapter cannot open a transaction callback on it. [Driver scope example](API_REFERENCE.md#begintransactionscopeoptions)
