@@ -5,6 +5,14 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.1](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.0...v1.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* classify -199 as connection-lost and report its commit outcome ([#364](https://github.com/cubrid-lab/cubrid-client/issues/364)) ([aa6ff73](https://github.com/cubrid-lab/cubrid-client/commit/aa6ff73297706ca1398b5ef4e133f1ed99851443)), closes [#362](https://github.com/cubrid-lab/cubrid-client/issues/362)
+* report an unknown outcome when -111 answers a request that can commit ([#367](https://github.com/cubrid-lab/cubrid-client/issues/367)) ([11e7cde](https://github.com/cubrid-lab/cubrid-client/commit/11e7cdeb2b497728f3590003d2e8eaec3819546c)), closes [#365](https://github.com/cubrid-lab/cubrid-client/issues/365)
+
 ## [1.7.0](https://github.com/cubrid-lab/cubrid-client/compare/v1.6.0...v1.7.0) (2026-12-07)
 
 
