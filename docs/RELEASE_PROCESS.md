@@ -130,11 +130,19 @@ retained and no Release is created for it.
    Please does not propose the next version while this one is unpublished.
    Unless the advisory is withdrawn or revised, a maintainer has to decide
    how to proceed. This second audit is skipped when the release already
-   exists (`recovery_tag` or a re-run) or the version is already on npm.
-   A `recovery_tag` run or a re-run of all jobs still runs the preflight and
-   validation audits against the release commit's lockfile, so the same
-   advisory blocks it. Re-running only the failed publish job reuses the
-   earlier successful jobs and does not audit again.
+   exists (`recovery_tag`, or a re-run after the GitHub Release was created)
+   or the version is already on npm. A `recovery_tag` run repeats the
+   preflight and validation audits against the release commit's lockfile, so
+   the same advisory blocks it. A re-run of all jobs repeats them only while
+   the candidate is still eligible, that is, before the GitHub Release exists:
+   once it exists, the candidate job stops when npm publication is missing, or
+   skips every later job when the version is already on npm, and neither
+   audits again. Use `recovery_tag` when fresh audits are needed after the
+   Release was created. Re-running only the failed publish job reuses the
+   earlier preflight and validation audits, but runs this production audit
+   again unless the Release or the npm version already exists. So a publish
+   job that failed before creating the Release, for example on this audit,
+   audits again on the retry, and the same advisory still blocks it.
    The environment then
    creates the exact version tag from the validated main commit using
    `gh release create` and publishes npm. **Release Please remains the
