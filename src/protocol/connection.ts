@@ -652,6 +652,16 @@ export class CASConnection {
   }
 
   /**
+   * Count a request whose reply leaves its outcome unknown, such as a COMMIT
+   * answered with -199, at once and whether or not a session is left to
+   * discard: destroy() can run before a queued discardSession() is reached, which
+   * then counts nothing. Pair it with discardSession(false) to drop the session.
+   */
+  recordUnknownOutcome(): void {
+    this._unknownOutcomes += 1;
+  }
+
+  /**
    * Close the connection.
    *
    * Queued: serialized against connect()/sendAndRecv() so it never tears down

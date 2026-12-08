@@ -1664,6 +1664,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     let generation = cas.connectionGeneration;
     let executeReply: Buffer | undefined;
     let commitSent = false;
+    let unknownAtCommit = 0;
     try {
       const responsePayload = await cas.sendAndRecv(header, payload);
       executeReply = responsePayload;
@@ -1675,6 +1676,7 @@ export class NativeCubridAdapter implements DriverAdapter {
         const value = await run(cas, responsePayload, generation);
         if (deferCommit) {
           commitSent = true;
+          unknownAtCommit = cas.unknownOutcomes;
           await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
         }
         return value;
@@ -1693,22 +1695,38 @@ export class NativeCubridAdapter implements DriverAdapter {
         await this.dropSessionIfCommitLost(cas, error);
       }
       if (deferCommit) {
-        await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(
-          async (rollbackError: unknown) => {
-            // A batch whose sets partly ran may still be on the session, and the next
-            // autocommit statement would commit it; the server discards it with the session.
-            // Once COMMIT was sent the batch may have been committed whatever its reply
-            // said. Before that, a ROLLBACK the server answered leaves nothing in doubt;
-            // only a damaged reply does.
-            if (
-              discardIfRollbackFails &&
-              cas.isConnected &&
-              cas.connectionGeneration === generation
-            ) {
-              await cas.discardSession(commitSent || !(rollbackError instanceof CasReplyError));
-            }
-          },
-        );
+        const rolledBack = await this.endStatementTransaction(
+          cas,
+          EndTranType.ROLLBACK,
+          generation,
+        ).catch(async (rollbackError: unknown) => {
+          // A batch whose sets partly ran may still be on the session, and the next
+          // autocommit statement would commit it; the server discards it with the session.
+          // Once COMMIT was sent the batch may have been committed whatever its reply
+          // said. Before that, a ROLLBACK the server answered leaves nothing in doubt;
+          // only a damaged reply does.
+          if (
+            discardIfRollbackFails &&
+            cas.isConnected &&
+            cas.connectionGeneration === generation
+          ) {
+            await cas.discardSession(commitSent || !(rollbackError instanceof CasReplyError));
+          }
+          return false;
+        });
+        // Once the server answered COMMIT with an error, only a ROLLBACK it answered
+        // settles the batch, and a refused one discards the session above. A
+        // destroy() can leave none sent, or tear the session down before that
+        // discard; nothing else counted the outcome then, and no session is left.
+        if (
+          discardIfRollbackFails &&
+          commitSent &&
+          error instanceof CasReplyError &&
+          !rolledBack &&
+          cas.unknownOutcomes === unknownAtCommit
+        ) {
+          cas.recordUnknownOutcome();
+        }
       }
       throw error;
     }
@@ -1814,12 +1832,15 @@ export class NativeCubridAdapter implements DriverAdapter {
     return reply;
   }
 
-  /** Ends the transaction of a statement run by runStatement(commitAfter), on its own session. */
+  /**
+   * Ends the transaction of a statement run by runStatement(commitAfter), on its
+   * own session. Resolves false when that session is gone and nothing was sent.
+   */
   private async endStatementTransaction(
     cas: CASConnection,
     type: EndTranType,
     generation: number,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { header, payload } = writeEndTran(type, cas.casInfo);
     const responsePayload = await cas.sendAndRecvOnSession(generation, header, payload);
     if (responsePayload) {
@@ -1831,10 +1852,13 @@ export class NativeCubridAdapter implements DriverAdapter {
         }
         throw error;
       }
-    } else if (type === EndTranType.COMMIT) {
+      return true;
+    }
+    if (type === EndTranType.COMMIT) {
       // The session that ran the statement is gone, and so are its changes.
       throw new ConnectionLostError("Connection lost before the statement was committed");
     }
+    return false;
   }
 
   /** Sends GET_LAST_INSERT_ID and returns the session's value, or undefined if it has none. */
@@ -2022,8 +2046,14 @@ export class NativeCubridAdapter implements DriverAdapter {
    * dropped and counted as an unknown outcome, which every later report of it reads.
    */
   private async dropSessionIfCommitLost(cas: CASConnection, error: unknown): Promise<void> {
-    if (isLostCommitRequest(error) && cas.isConnected) {
-      await cas.discardSession(true);
+    if (!isLostCommitRequest(error)) {
+      return;
+    }
+    // Counted first: a destroy() that has already run, or that runs before the
+    // discard is reached, leaves the outcome just as unknown.
+    cas.recordUnknownOutcome();
+    if (cas.isConnected) {
+      await cas.discardSession(false);
     }
   }
 

@@ -150,8 +150,12 @@ class FakeCASConnection {
     }
   }
 
-  /** Counted as CASConnection counts it, here only by discardSession(true). */
+  /** Counted as CASConnection counts it, by discardSession(true) and recordUnknownOutcome(). */
   unknownOutcomes = 0;
+
+  recordUnknownOutcome(): void {
+    this.unknownOutcomes += 1;
+  }
 
   async discardSession(outcomeUnknown = false): Promise<void> {
     this.discardCalls += 1;
