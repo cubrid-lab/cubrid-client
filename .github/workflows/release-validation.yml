@@ -169,9 +169,9 @@ jobs:
     needs: package-candidate
     # Keep this SHA and cookbook_ref below identical; "uses" cannot take an
     # expression. ci.yml rejects a mismatch.
-    uses: cubrid-lab/cubrid-cookbook-typescript/.github/workflows/release-consumer.yml@b9fb9508c6d6ad403bd8251085168ea6348530ed
+    uses: cubrid-lab/cubrid-cookbook-typescript/.github/workflows/release-consumer.yml@364f9dad2492432344cf55ed70d2f437dd89c5f3
     with:
-      cookbook_ref: b9fb9508c6d6ad403bd8251085168ea6348530ed
+      cookbook_ref: 364f9dad2492432344cf55ed70d2f437dd89c5f3
       library: cubrid-client
       artifact_name: ${{ needs.package-candidate.outputs.artifact_name }}
       integrity: ${{ needs.package-candidate.outputs.integrity }}
