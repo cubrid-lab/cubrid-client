@@ -91,7 +91,8 @@ The packed ESM, CJS and minimum-peer results come from the `packed-live-cubrid` 
   npm run build
   npm pack --ignore-scripts --pack-destination "$packed"
   for peers in locked floor; do
-    consumer="$(mktemp -d)/consumer"
+    # The physical path: packed-live.mjs compares it with the resolved one.
+    consumer="$(cd "$(mktemp -d)" && pwd -P)/consumer"
     CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
       CUBRID_TEST_EXPECT_VERSION=11.4 TZ=Asia/Seoul \
       node scripts/packed-live.mjs "$packed"/*.tgz "$consumer" "$peers" "$consumer-report"
