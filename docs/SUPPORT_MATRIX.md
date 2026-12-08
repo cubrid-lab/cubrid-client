@@ -208,8 +208,14 @@ on the released commit; none of them is an outstanding release blocker.
   Its recorded run (2026-11-12, cubrid-client 1.3.0, JDBC 11.3.2.0053) had 34
   cases, 32 executed and 2 unverified, on 10.2, 11.0, 11.2 and 11.4. The 35-case
   re-run for [#238](https://github.com/cubrid-lab/cubrid-client/issues/238)
-  (33 executed) covered 10.2 and 11.4 only. No CI run is linked for either, and
-  the corpus is bounded, not full parity. The earlier comparison with the original
+  (33 executed, no unexpected difference) was a manual run, recorded on
+  2026-11-12 in [#266](https://github.com/cubrid-lab/cubrid-client/pull/266):
+  the #266 source (package version 1.3.0, released in 1.4.0), the same JDBC
+  11.3.2.0053 driver and JDK, on 10.2.18.9024 and 11.4.6.1963 only. No CI run
+  is linked for either recorded run. The JDBC parity job on the #266 head ran
+  the same 35 cases on 11.4.7.1994 only, 33 executed and none unexpected
+  ([CI run](https://github.com/cubrid-lab/cubrid-client/actions/runs/43147067123/job/130947247878)).
+  The corpus is bounded, not full parity. The earlier comparison with the original
   `node-cubrid` adapter ([#151](https://github.com/cubrid-lab/cubrid-client/pull/151))
   is kept in [LEGACY_PARITY.md](LEGACY_PARITY.md) as historical evidence.
 - [#120](https://github.com/cubrid-lab/cubrid-client/issues/120): the release

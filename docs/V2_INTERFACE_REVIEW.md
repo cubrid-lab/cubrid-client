@@ -80,6 +80,19 @@ CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
   node scripts/check-live-results.mjs live-results.json
 ```
 
+The packed ESM, CJS and minimum-peer results come from the `packed-live-cubrid` job of the pinned CI, which installs the packed tarball into a new consumer project outside the checkout and runs the same suite with `scripts/packed-live.mjs`, followed by its CommonJS smoke test. `locked` installs the `package-lock.json` versions of `drizzle-orm` and `cubrid-client`; `floor` installs the lowest versions the peer ranges admit. To reproduce both, from the same pinned checkout and broker:
+
+```sh
+npm ci && npm run build && mkdir -p packed && npm pack --ignore-scripts --pack-destination packed
+for peers in locked floor; do
+  consumer="$(mktemp -d)/consumer"
+  CUBRID_TEST_HOST=127.0.0.1 CUBRID_TEST_PORT=33000 CUBRID_TEST_DATABASE=testdb \
+    CUBRID_TEST_EXPECT_VERSION=11.4 TZ=Asia/Seoul \
+    node scripts/packed-live.mjs packed/*.tgz "$consumer" "$peers" "$consumer-report" &&
+    node scripts/check-live-results.mjs "$consumer-report/live-results.json" || break
+done
+```
+
 For a Drizzle transaction that fits one callback, follow drizzle-cubrid's [native transaction contract](https://github.com/cubrid-lab/drizzle-cubrid/blob/be8481f0a9d95b29e5a4e56652beacf9702f6b36/docs/NATIVE_API.md#transactions) (`db.transaction()`, nested `tx.transaction()` savepoints, isolation levels). When the caller must decide commit or rollback outside a callback, use `client.beginTransactionScope()` and end the returned handle explicitly; `drizzle(scope)` can send statements through that handle, but the scope has no callback `transaction()`, so that adapter cannot open a transaction callback on it. [Driver scope example](API_REFERENCE.md#begintransactionscopeoptions)
 
 **Verified (2026-12-07):** the migration for legacy consumers that rely on the manual `BEGIN`/`COMMIT` fallback was checked on CUBRID 11.4 and documented in drizzle-cubrid's [migration guide](https://github.com/cubrid-lab/drizzle-cubrid/blob/b1e8974/docs/MIGRATING_FROM_0X.md#transactions-on-a-client-without-transaction), with live tests added by [drizzle-cubrid#303](https://github.com/cubrid-lab/drizzle-cubrid/pull/303). Compiling the fixture against a v2 interface and running the live scenarios with a v2 driver are not planned, because no 2.0 is planned now (2026-12-07). ADR 0011 and the v2 design do not remove the deprecated client-level `beginTransaction()`, `commit()` and `rollback()`, and the v2 mock keeps them; removing them is not on this checklist. [Issue #304](https://github.com/cubrid-lab/cubrid-client/issues/304) · [Current v2 mock](../tests/v2-api-mock/index.d.ts)
