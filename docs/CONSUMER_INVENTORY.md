@@ -280,7 +280,11 @@ Every cell below has no live test:
   drizzle-orm 0.45.4, once with cubrid-client 1.6.0 and once with 1.7.0. Every
   returned id matched its stored row.
 - Binary values on the legacy entry, which refuses them by design.
-- CUBRID 10.2, 11.0 and 11.2: drizzle-cubrid runs no live lane on them.
+- CUBRID 10.2 and 11.0: drizzle-cubrid runs no live lane on them. CUBRID 11.2
+  (11.2.9.0866, the digest above) gets the packed live suite with the floor and
+  locked peers and the fault-injection suite from
+  [drizzle-cubrid#311](https://github.com/cubrid-lab/drizzle-cubrid/pull/311);
+  its source-tree live suite stays on 11.4.
 - Node 18 and 20 against a live server. Node 18 is checked for imports only;
   the Node 20 lane runs unit tests only.
 - cubrid-client versions other than 1.4.0 (floor) and 1.6.0 (locked), 1.7.0
