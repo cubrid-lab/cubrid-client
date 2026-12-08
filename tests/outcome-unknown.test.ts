@@ -21,6 +21,7 @@ import {
   SqlSyntaxError,
   TransactionError,
 } from "../src/index.js";
+import { CASConnection } from "../src/protocol/connection.js";
 import { CASFunctionCode } from "../src/protocol/constants.js";
 import {
   EXECUTE_ARRAY_FRAMES,
@@ -1359,3 +1360,173 @@ test("-111: a statement inside a transaction, or a request before the statement 
     },
   );
 });
+
+// ---------------------------------------------------------------------------
+// destroy() between a reply that leaves a commit in doubt and the code that reads it
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs `run` with destroy(): called by `destroyAfter` once a reply has arrived
+ * and before the code that sent the request resumes: the window in which the
+ * connection is torn down while its reply is still being read.
+ */
+async function withDestroyAfterReply(
+  destroyAfter: (request: Buffer, reply: Buffer) => boolean,
+  run: (arm: (client: { destroy(): void }) => void) => Promise<void>,
+): Promise<void> {
+  const proto = CASConnection.prototype;
+  const sendAndRecv = proto.sendAndRecv;
+  const sendAndRecvOnSession = proto.sendAndRecvOnSession;
+  let armed: { destroy(): void } | null = null;
+  const fire = (request: Buffer, reply: Buffer | null): void => {
+    if (armed && reply && destroyAfter(request, reply)) {
+      const client = armed;
+      armed = null;
+      client.destroy();
+    }
+  };
+  proto.sendAndRecv = async function (this: CASConnection, header, payload) {
+    const reply = await sendAndRecv.call(this, header, payload);
+    fire(payload, reply);
+    return reply;
+  };
+  proto.sendAndRecvOnSession = async function (this: CASConnection, generation, header, payload) {
+    const reply = await sendAndRecvOnSession.call(this, generation, header, payload);
+    fire(payload, reply);
+    return reply;
+  };
+  try {
+    await run((client) => {
+      armed = client;
+    });
+  } finally {
+    proto.sendAndRecv = sendAndRecv;
+    proto.sendAndRecvOnSession = sendAndRecvOnSession;
+  }
+}
+
+/** An error reply with `code`, to a request of function `functionCode`. */
+const errorReplyTo =
+  (functionCode: number, ...codes: number[]) =>
+  (request: Buffer, reply: Buffer): boolean =>
+    request[0] === functionCode &&
+    reply.length >= 8 &&
+    reply.readInt32BE(0) === -2 &&
+    codes.includes(reply.readInt32BE(4));
+
+for (const [label, lost, assertLost] of [
+  ["-199", LOST_SERVER, assertLostServer],
+  ["-111", SERVER_DOWN, assertServerDown],
+] as const) {
+  const code = label === "-199" ? -199 : -111;
+
+  test(`${label}: a COMMIT answered with it is true when destroy() runs before commit() resumes`, async () => {
+    await withCas([[INSERT_OK, OK, lost]], async (cas) => {
+      await withDestroyAfterReply(errorReplyTo(CASFunctionCode.END_TRAN, code), async (arm) => {
+        const client = clientFor(cas.port);
+        try {
+          await client.beginTransaction();
+          await client.query(STATEMENT("manual"));
+          arm(client);
+          const commit = await failure(client.commit());
+          assert.ok(commit instanceof TransactionError);
+          assertLost(commit, true);
+          assert.deepEqual(cas.requests, [SENT_UP_TO_COMMIT]);
+        } finally {
+          await client.close();
+        }
+      });
+    });
+  });
+
+  test(`${label}: an autocommit statement answered with it is true when destroy() runs before it resumes`, async () => {
+    await withCas([[lost]], async (cas) => {
+      await withDestroyAfterReply(
+        errorReplyTo(CASFunctionCode.PREPARE_AND_EXECUTE, code),
+        async (arm) => {
+          const client = clientFor(cas.port);
+          try {
+            arm(client);
+            assertLost(await failure(client.query(STATEMENT("plain"))), true);
+            assert.deepEqual(cas.requests, [[CASFunctionCode.PREPARE_AND_EXECUTE]]);
+          } finally {
+            await client.close();
+          }
+        },
+      );
+    });
+  });
+
+  test(`${label}: a deferred COMMIT answered with it is true when destroy() runs before it resumes`, async () => {
+    await withCas(
+      [
+        [PREPARE_ONE_MARKER, EXECUTE_ONE_ROW, NO_INSERT_ID, lost],
+        [PREPARE_TWO_MARKERS, hex(EXECUTE_ARRAY_FRAMES.insertTwo), lost],
+      ],
+      async (cas) => {
+        await withDestroyAfterReply(errorReplyTo(CASFunctionCode.END_TRAN, code), async (arm) => {
+          const prepared = clientFor(cas.port);
+          const many = clientFor(cas.port);
+          try {
+            arm(prepared);
+            assertLost(await failure(prepared.executePrepared(ONE_MARKER, [2])), true);
+            arm(many);
+            assertLost(
+              await failure(
+                many.executeMany("INSERT INTO c_em (id, v) VALUES (?, ?)", [
+                  [4, "d"],
+                  [5, "e"],
+                ]),
+              ),
+              true,
+            );
+          } finally {
+            await prepared.close();
+            await many.close();
+          }
+        });
+      },
+    );
+  });
+}
+
+for (const [when, script, destroyAfter] of [
+  [
+    "before its ROLLBACK is sent",
+    [PREPARE_TWO_MARKERS, hex(EXECUTE_ARRAY_FRAMES.insertTwo), serverError(-1, "commit refused")],
+    errorReplyTo(CASFunctionCode.END_TRAN, -1),
+  ],
+  [
+    "after its ROLLBACK is refused",
+    [
+      PREPARE_TWO_MARKERS,
+      hex(EXECUTE_ARRAY_FRAMES.insertTwo),
+      serverError(-1, "commit refused"),
+      OK,
+      serverError(-224, "No connection"),
+    ],
+    errorReplyTo(CASFunctionCode.END_TRAN, -224),
+  ],
+] as const) {
+  test(`executeMany() whose COMMIT was answered with another error is true when destroy() runs ${when}`, async () => {
+    await withCas([[...script]], async (cas) => {
+      await withDestroyAfterReply(destroyAfter, async (arm) => {
+        const client = clientFor(cas.port);
+        try {
+          arm(client);
+          const error = await failure(
+            client.executeMany("INSERT INTO c_em (id, v) VALUES (?, ?)", [
+              [4, "d"],
+              [5, "e"],
+            ]),
+          );
+          // COMMIT was sent, and no ROLLBACK the server answered confirms it did nothing.
+          assertOutcome(error, true);
+          assert.equal((error as CubridErrorDetails).code, -1);
+        } finally {
+          await client.close();
+        }
+      });
+    });
+  });
+}
