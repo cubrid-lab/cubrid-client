@@ -21,9 +21,10 @@ export interface SessionState {
   /** Requests whose outcome is unknown, counted over the life of the connection. */
   failedExchanges: number;
   /**
-   * The subset of `failedExchanges` that were written to the server, or whose
-   * session was discarded, without a reply saying what they did (#254).
-   * Absent from a reader that cannot tell.
+   * Requests that were written to the server, or whose session was discarded,
+   * without a reply saying what they did (#254). Mostly a subset of
+   * `failedExchanges`; a lost COMMIT whose session was already gone counts only
+   * here. Absent from a reader that cannot tell.
    */
   unknownOutcomes?: number;
   /** A session is open and ready. */

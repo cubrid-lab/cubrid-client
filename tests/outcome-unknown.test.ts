@@ -1560,3 +1560,53 @@ test("executePrepared() whose COMMIT and then ROLLBACK were refused stays false 
     },
   );
 });
+
+// ---------------------------------------------------------------------------
+// destroy() between a reply too damaged to read and the discard of its session (#377)
+// ---------------------------------------------------------------------------
+
+/** A reply to `functionCode`, whatever it holds. */
+const replyTo =
+  (functionCode: number) =>
+  (request: Buffer): boolean =>
+    request[0] === functionCode;
+
+/** The handle and the start of an INSERT's PREPARE_AND_EXECUTE reply, cut short. */
+const DAMAGED_INSERT = INSERT_OK.subarray(0, 12);
+
+test("a damaged statement reply is true when destroy() runs before it is read", async () => {
+  await withCas([[DAMAGED_INSERT]], async (cas) => {
+    await withDestroyAfterReply(replyTo(CASFunctionCode.PREPARE_AND_EXECUTE), async (arm) => {
+      const client = clientFor(cas.port);
+      try {
+        arm(client);
+        assertOutcome(await failure(client.execute(STATEMENT("damaged"))), true);
+        assert.deepEqual(cas.requests, [[CASFunctionCode.PREPARE_AND_EXECUTE]]);
+        assert.equal(cas.sent("damaged"), 1);
+      } finally {
+        await client.close();
+      }
+    });
+  });
+});
+
+test("a damaged GET_LAST_INSERT_ID reply is true when destroy() runs before it is read", async () => {
+  await withCas([[serverError(-493, "Syntax error"), Buffer.from([0])]], async (cas) => {
+    await withDestroyAfterReply(replyTo(CASFunctionCode.GET_LAST_INSERT_ID), async (arm) => {
+      const client = clientFor(cas.port);
+      try {
+        await client.beginTransaction();
+        // A failed statement leaves the session's insert id unknown, so the next INSERT reads it first.
+        assertOutcome(await failure(client.query("SELEC 1")), false);
+        arm(client);
+        assertOutcome(await failure(client.execute(STATEMENT("never"))), true);
+        assert.deepEqual(cas.requests, [
+          [CASFunctionCode.PREPARE_AND_EXECUTE, CASFunctionCode.GET_LAST_INSERT_ID],
+        ]);
+        assert.equal(cas.sent("never"), 0);
+      } finally {
+        await client.close();
+      }
+    });
+  });
+});
