@@ -1590,6 +1590,32 @@ test("a damaged statement reply is true when destroy() runs before it is read", 
   });
 });
 
+test("a damaged statement reply is true when destroy() runs before its exchange resumes", async () => {
+  await withCas([[DAMAGED_INSERT]], async (cas) => {
+    const proto = CASConnection.prototype;
+    const recv = proto.recv;
+    let armed: { destroy(): void } | null = null;
+    // The whole reply has been read, so destroy() cut off nothing: only the
+    // code that reads the reply has yet to run.
+    proto.recv = async function (this: CASConnection) {
+      const reply = await recv.call(this);
+      const client = armed;
+      armed = null;
+      client?.destroy();
+      return reply;
+    };
+    const client = clientFor(cas.port);
+    try {
+      armed = client;
+      assertOutcome(await failure(client.execute(STATEMENT("damaged"))), true);
+      assert.deepEqual(cas.requests, [[CASFunctionCode.PREPARE_AND_EXECUTE]]);
+    } finally {
+      proto.recv = recv;
+      await client.close();
+    }
+  });
+});
+
 test("a damaged GET_LAST_INSERT_ID reply is true when destroy() runs before it is read", async () => {
   await withCas([[serverError(-493, "Syntax error"), Buffer.from([0])]], async (cas) => {
     await withDestroyAfterReply(replyTo(CASFunctionCode.GET_LAST_INSERT_ID), async (arm) => {

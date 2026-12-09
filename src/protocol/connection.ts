@@ -165,9 +165,6 @@ export class CASConnection {
   /** Set by destroy(); nothing runs on this connection again. */
   private destroyed = false;
 
-  /** A written request that counts its own failure is waiting for its reply. */
-  private awaitingReply = false;
-
   /** destroy() cut off a request before its reply, and that request counted its outcome. */
   private destroyedBeforeReply = false;
 
@@ -606,7 +603,6 @@ export class CASConnection {
       if (scope) {
         scope.sent = true;
       }
-      this.awaitingReply = outcomeUnknownOnFailure;
       await this.send(header, payload);
       response = await this.recv();
     } catch (error) {
@@ -616,12 +612,15 @@ export class CASConnection {
         this._failedExchanges += 1;
         if (written) {
           this._unknownOutcomes += 1;
+          // Set here, not in destroy(): a reply already read in full when
+          // destroy() runs is not cut off, and nothing has counted it.
+          if (this.destroyed) {
+            this.destroyedBeforeReply = true;
+          }
         }
       }
       this.retireSocket();
       throw error;
-    } finally {
-      this.awaitingReply = false;
     }
 
     // Update CAS_INFO from response
@@ -737,7 +736,6 @@ export class CASConnection {
       return;
     }
     this.destroyed = true;
-    this.destroyedBeforeReply = this.awaitingReply;
     this.connected = false;
     this.settingUp = false;
     this.socket = null;
