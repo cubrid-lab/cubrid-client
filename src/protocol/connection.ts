@@ -165,6 +165,9 @@ export class CASConnection {
   /** Set by destroy(); nothing runs on this connection again. */
   private destroyed = false;
 
+  /** destroy() cut off a request before its reply, and that request counted its outcome. */
+  private destroyedBeforeReply = false;
+
   /** Every socket this connection opened that has not closed, handshake ones included. */
   private readonly sockets = new Set<Socket>();
 
@@ -609,6 +612,11 @@ export class CASConnection {
         this._failedExchanges += 1;
         if (written) {
           this._unknownOutcomes += 1;
+          // Set here, not in destroy(): a reply already read in full when
+          // destroy() runs is not cut off, and nothing has counted it.
+          if (this.destroyed) {
+            this.destroyedBeforeReply = true;
+          }
         }
       }
       this.retireSocket();
@@ -636,16 +644,25 @@ export class CASConnection {
    * have reached the server without a reply saying what it did (#254): true for
    * an abort after a request was written or a reply too damaged to read, false
    * when every request was answered or none was sent yet.
+   *
+   * An unknown outcome is counted at the call, not when the queue reaches the
+   * discard: destroy() can run in between, or have run after the reply arrived
+   * and before the caller got here, and the outcome is just as unknown (#377).
+   * Only a request that destroy() cut off before its reply is not counted
+   * again: its exchange has counted it.
    */
   async discardSession(outcomeUnknown: boolean): Promise<void> {
+    if (outcomeUnknown && !this.destroyedBeforeReply) {
+      this._failedExchanges += 1;
+      this._unknownOutcomes += 1;
+    }
     return this.enqueue(async () => {
       // Nothing is left to discard, and a destroyed connection is never reused.
       if (this.destroyed) {
         return;
       }
-      this._failedExchanges += 1;
-      if (outcomeUnknown) {
-        this._unknownOutcomes += 1;
+      if (!outcomeUnknown) {
+        this._failedExchanges += 1;
       }
       this.retireSocket();
     }, true);
@@ -654,8 +671,9 @@ export class CASConnection {
   /**
    * Count a request whose reply leaves its outcome unknown, such as a COMMIT
    * answered with -199, at once and whether or not a session is left to
-   * discard: destroy() can run before a queued discardSession() is reached, which
-   * then counts nothing. Pair it with discardSession(false) to drop the session.
+   * discard. Pair it with discardSession(false) to drop the session. Unlike
+   * discardSession(true) it does not count a failed exchange, so where no
+   * session is left to discard the count is not part of `failedExchanges`.
    */
   recordUnknownOutcome(): void {
     this._unknownOutcomes += 1;
@@ -850,7 +868,9 @@ export class CASConnection {
    * without a reply that says what they did: the server may or may not have
    * run them. Unlike `failedExchanges` this leaves out a request that failed
    * before any byte of it was written, which the server cannot have seen. A
-   * statement whose run raised this count has an unknown outcome (#254).
+   * statement whose run raised this count has an unknown outcome (#254). It is
+   * a subset of `failedExchanges` except for recordUnknownOutcome() when no
+   * session was left to discard.
    */
   get unknownOutcomes(): number {
     return this._unknownOutcomes;

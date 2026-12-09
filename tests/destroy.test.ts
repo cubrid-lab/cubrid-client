@@ -269,6 +269,34 @@ test("a destroyed CASConnection never opens another session or reads a late repl
   }
 });
 
+test("discardSession(true) counts its unknown outcome even if destroy() runs before or after the call (#377)", async () => {
+  const broker = await silentBroker();
+  try {
+    // destroy() between the call and the queued discard.
+    const queued = new CASConnection({ ...CONFIG, port: broker.port });
+    await queued.connect();
+    const discarded = queued.discardSession(true);
+    queued.destroy();
+    await discarded;
+    assert.equal(queued.unknownOutcomes, 1);
+    assert.equal(queued.failedExchanges, 1);
+
+    // destroy() after the reply and before the call, with nothing in flight.
+    const idle = new CASConnection({ ...CONFIG, port: broker.port });
+    await idle.connect();
+    idle.destroy();
+    await idle.discardSession(true);
+    assert.equal(idle.unknownOutcomes, 1);
+    assert.equal(idle.failedExchanges, 1);
+
+    // Nothing counts a discard that leaves no outcome unknown once destroyed.
+    await idle.discardSession(false);
+    assert.equal(idle.failedExchanges, 1);
+  } finally {
+    await broker.close();
+  }
+});
+
 test("destroy() racing close(): close() first, then destroy(), then close() again", async () => {
   const broker = await silentBroker();
   try {

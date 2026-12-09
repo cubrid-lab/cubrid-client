@@ -1578,13 +1578,14 @@ Where each failure lands:
 |----------------------------|------------------|
 | Before anything was sent: an invalid argument, a closed client or pool, a pool that could not lend a connection, a `stream-busy` refusal, a statement queued behind `destroy()` or behind a statement whose outcome is unknown, a failed connect | `false` |
 | A request was written and the socket closed, a `readTimeout` expired, `destroy()` ran, only part of the reply arrived, or the reply was over `maxReplyBytes` | `true` |
-| A reply too damaged to read (its session is discarded) | `true` |
+| A reply too damaged to read (its session is discarded) | `true`, also when `destroy()` runs after that reply arrives |
 | A request that opens or sets up a session, such as the handshake, a liveness probe or the settings of [`TransactionOptions`](#transactionoptions), timed out or lost its reply. These run no SQL, and their session is retired before any statement uses it | `false` |
 | The server answered with an error, or the client refused the result after a complete reply (for example a decoding or parameter-count failure), even if releasing the query handle failed afterwards | `false` |
 | `END_TRAN` of a `commit()`: the reply was lost | `true` |
 | `END_TRAN` of a `commit()`: the server answered with an error | `false`, except `-199` and `-111`: `true`, and the session is dropped as after a lost reply. Still `true` when `destroy()` runs after that reply arrives |
 | `-199` or `-111` answering the request that commits an autocommit statement: a `query()` or `stream()` statement itself, or the `COMMIT` that `execute()`, `executePrepared()`, `executeMany()`, `queryPrepared()`, `queryResultPrepared()` and a `stream()` with `binding: "prepared"` send after it | `true`, also when `destroy()` runs after that reply arrives |
 | `-199` or `-111` answering any other request: a `PREPARE`, an `EXECUTE` that is then rolled back, or a statement inside a transaction | `false` |
+| `executeMany()` in autocommit mode whose `COMMIT` the server answered with another error, then whose `ROLLBACK` was refused, lost, or never sent because `destroy()` ran first | `true`: the batch may have been committed, and the session is discarded. `executePrepared()` and the other prepared methods keep their session after a refused `ROLLBACK` and report `false` |
 | `commit()` or `rollback()` refused before sending, because a statement of the same transaction had an unknown outcome | `true` |
 | `commit()` or `rollback()` refused before sending, because the server had ended the transaction and every reply is in hand | `false` |
 | `transaction()` and a [`beginTransactionScope()`](#begintransactionscopeoptions) handle | `true` if any request on the transaction's connection had an unknown outcome, otherwise `false`. A later `commit()` or `rollback()` refused because the transaction already failed reports the same value |
