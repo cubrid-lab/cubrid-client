@@ -5,6 +5,14 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.2](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.1...v1.7.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep outcomeUnknown when destroy() overtakes a damaged reply's discard ([#380](https://github.com/cubrid-lab/cubrid-client/issues/380)) ([bfb3e14](https://github.com/cubrid-lab/cubrid-client/commit/bfb3e1451b26024637a96787ccbffa6c9a7cc5c0)), closes [#377](https://github.com/cubrid-lab/cubrid-client/issues/377)
+* keep outcomeUnknown when destroy() overtakes a lost COMMIT reply ([#373](https://github.com/cubrid-lab/cubrid-client/issues/373)) ([62aa309](https://github.com/cubrid-lab/cubrid-client/commit/62aa3090ff998c878598c7f52baa9edb5c188c4f))
+
 ## [1.7.1](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.0...v1.7.1) (2026-12-08)
 
 
