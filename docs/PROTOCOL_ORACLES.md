@@ -96,6 +96,28 @@ rows of about 110 bytes), and a 100 KB row came back alone. The rows inlined in 
 execute reply follow the same limit. So one reply is the unit of buffering for
 `stream()`, and the `fetchSize` option is sent but has no effect on these servers.
 
+## Systematic reply boundary tests
+
+The existing socket tests cover a fixed fragmentation schedule, coalesced
+frames, early socket closure and retirement after an oversized reply.
+The parser tests already check representative malformed cells and row counts.
+Those cases leave gaps between tested byte offsets and between combinations
+of fragmented and coalesced frames.
+
+[FrameReader tests](../tests/frame-reader.test.ts) use seeds `1`, `42` and
+`382` to vary chunk boundaries across consecutive in-memory frames. Failures
+identify the seed and the chunk sizes. The [parser tests](../tests/protocol-oracles.test.ts)
+check every incomplete prefix of a synthetic two-row FETCH reply and vary its
+declared cell length and row count. Failures identify the prefix length or the
+changed field. The tests reuse the existing test-local frame and integer
+layouts and require no new captures or test dependencies.
+
+Run the focused checks with:
+
+```sh
+node --import tsx --test tests/frame-reader.test.ts tests/protocol-oracles.test.ts
+```
+
 ## Separate numeric domains
 
 | Domain | Named constant | Literal decimal / hex |

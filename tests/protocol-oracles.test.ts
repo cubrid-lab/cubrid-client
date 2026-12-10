@@ -290,19 +290,53 @@ test("the first unsupported value is reported only once the whole reply holds to
   );
 });
 
-test("a reply that ends before its declared rows is malformed, not a short result", () => {
+test("FETCH rejects every incomplete prefix and inconsistent cell length or row count", () => {
   const column = { type: 8, name: "n" } as never;
-  const row = Buffer.concat([i32(1), Buffer.alloc(8), i32(4), i32(42)]);
+  const makeRow = (index: number, value: number) =>
+    Buffer.concat([i32(index), Buffer.alloc(8), i32(4), i32(value)]);
+  const status = i32(0);
+  const rowCount = i32(2);
+  const first = makeRow(1, 42);
+  const last = makeRow(2, 23);
+  const complete = Buffer.concat([status, rowCount, first, last]);
+  assert.deepEqual(parseFetch(complete, [column]), {
+    tupleCount: 2,
+    rows: [{ n: 42 }, { n: 23 }],
+  });
 
-  // FETCH declares two rows. One complete row, then none, then a row cut inside its cells.
-  for (const body of [row, Buffer.alloc(0), row.subarray(0, -2)]) {
+  for (let bytes = 0; bytes < complete.length; bytes += 1) {
     assert.throws(
-      () => parseFetch(Buffer.concat([i32(0), i32(2), body]), [column]),
-      (error: Error) => error instanceof MalformedReplyError,
+      () => parseFetch(complete.subarray(0, bytes), [column]),
+      MalformedReplyError,
+      `FETCH prefix of ${bytes}/${complete.length} bytes`,
     );
   }
-  assert.deepEqual(parseFetch(Buffer.concat([i32(0), i32(1), row]), [column]).rows, [{ n: 42 }]);
 
+  for (const count of [3, 4, 8]) {
+    const inconsistent = Buffer.concat([status, i32(count), first, last]);
+    assert.throws(() => parseFetch(inconsistent, [column]), MalformedReplyError, `rows=${count}`);
+  }
+
+  // Leave the final cell's four bytes in place while varying its length field.
+  for (const size of [1, 2, 3, 5, 8]) {
+    const inconsistent = Buffer.concat([
+      status,
+      rowCount,
+      first,
+      i32(2),
+      Buffer.alloc(8),
+      i32(size),
+      i32(23),
+    ]);
+    assert.throws(
+      () => parseFetch(inconsistent, [column]),
+      MalformedReplyError,
+      `last cell=${size}`,
+    );
+  }
+});
+
+test("PREPARE_AND_EXECUTE rejects an inline FETCH that ends before its declared rows", () => {
   // The inline rows of PREPARE_AND_EXECUTE declare two tuples but carry one.
   const wire = selectWire(8, i32(42));
   assert.deepEqual(parsePrepareAndExecute(wire, 1).rows, [{ value: 42 }]);
