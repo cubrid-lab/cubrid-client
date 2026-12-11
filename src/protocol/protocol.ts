@@ -1151,18 +1151,28 @@ function readGeneratedKey(reader: PacketReader, type: CUBRIDDataType): string | 
 // ---------------------------------------------------------------------------
 
 export function parseSimpleResponse(data: Buffer): void {
-  const reader = new PacketReader(data);
-  const code = reader.parseInt();
-
-  if (code < 0) {
-    const remaining = data.length - SIZE_INT;
-    const err = reader.readError(remaining);
-    throw new CasReplyError(
-      `CUBRID operation failed (${err.code}): ${err.message}`,
-      code,
-      err.code,
-    );
+  // A success reply is one response code; an error reply adds an error code and
+  // a message. A body shorter than the response code cannot say what happened,
+  // and a truncated error block is just as malformed. Neither may surface as a
+  // raw RangeError: callers classify a damaged reply by MalformedReplyError.
+  if (data.length < SIZE_INT) {
+    throw new MalformedReplyError(`Malformed CAS packet: reply of ${data.length} bytes`);
   }
+
+  decodeReply(() => {
+    const reader = new PacketReader(data);
+    const code = reader.parseInt();
+
+    if (code < 0) {
+      const remaining = data.length - SIZE_INT;
+      const err = reader.readError(remaining);
+      throw new CasReplyError(
+        `CUBRID operation failed (${err.code}): ${err.message}`,
+        code,
+        err.code,
+      );
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
