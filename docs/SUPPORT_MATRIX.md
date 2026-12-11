@@ -116,8 +116,22 @@ that leaves the transaction open, mixed types and NULL, a batch split into sever
 requests, per-set update counts, the refused statements, `lastInsertId` after a
 batch and an abort during a lock wait
 ([#86](https://github.com/cubrid-lab/cubrid-client/issues/86)). Both servers sent
-the same EXECUTE_ARRAY frames apart from error message text. 11.0 and 11.2 were
-not run.
+the same EXECUTE_ARRAY frames apart from error message text.
+
+The same ten scenarios ran on CUBRID 11.0 and 11.2 in the
+[full-matrix run of 2026-12-11](https://github.com/cubrid-lab/cubrid-client/actions/runs/48695322190)
+at `0dec06f` (1.7.2), with
+`node --import tsx --test tests/integration.test.ts`: 329/329 tests passed with
+0 skipped on CUBRID 11.0.17.0452
+(`cubrid/cubrid@sha256:e06817e14199e9f9f7dd014d5f2d88649a9d886910137dbcde13c18195e6a8e9`)
+and on CUBRID 11.2.9.0866
+(`cubrid/cubrid@sha256:bbf8622a60496060cfb96095f01df27e9b2236de6d254998ecbcf05fdbe8345d`).
+All ten `Integration: executeMany (#86)` cases passed on both: the 1000 rows were
+visible from a second connection; the failed autocommit batch left only the row
+that existed before it and the same session then inserted again; and after the
+abort during a lock wait, nothing from the batch was committed and a follow-up
+`executeMany()` inserted the next row on the same session, so the session stayed
+usable rather than being retired.
 
 Generated insert ids (`lastInsertId`, GET_LAST_INSERT_ID and, with
 `{ generatedKeys: true }`, GET_GENERATED_KEYS) are asserted against local
