@@ -1859,9 +1859,10 @@ export class NativeCubridAdapter implements DriverAdapter {
         parseSimpleResponse(responsePayload);
       } catch (error) {
         if (error instanceof MalformedReplyError) {
-          // A damaged COMMIT may have followed a commit the server applied; a
-          // damaged ROLLBACK only needs the session gone so nothing commits.
-          await cas.discardSession(type === EndTranType.COMMIT);
+          // A damaged END_TRAN says nothing about what the server did. Drop the
+          // session and count the outcome as unknown, whether this was the
+          // deferred COMMIT or the ROLLBACK of a failed autocommit statement.
+          await cas.discardSession(true);
         }
         if (type === EndTranType.COMMIT) {
           await this.dropSessionIfCommitLost(cas, error);

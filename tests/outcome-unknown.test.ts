@@ -1181,6 +1181,37 @@ test("-199: executeMany() is false when rolled back, never also true, and true w
   );
 });
 
+test("executeMany: a short cleanup ROLLBACK reply is true", async () => {
+  // A failed set ends the autocommit batch with a ROLLBACK; a reply too short to
+  // read cannot prove that it ran, so the batch outcome stays unknown.
+  await withCas(
+    [
+      [PREPARE_TWO_MARKERS, hex(EXECUTE_ARRAY_FRAMES.insertMiddleDuplicate), OK, Buffer.alloc(0)],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        const error = await failure(
+          client.executeMany("INSERT INTO c_em (id, v) VALUES (?, ?)", [
+            [6, "f"],
+            [1, "dup"],
+            [7, "g"],
+          ]),
+        );
+        assertOutcome(error, true);
+        assert.equal((error as CubridErrorDetails).code, -670);
+        assert.equal((error as QueryError).batch?.rolledBack, true);
+
+        await client.query(STATEMENT("next"));
+        assert.equal(cas.requests.length, 2);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});
+
 test("executeMany() whose COMMIT was answered with another error is true when its ROLLBACK is refused too", async () => {
   await withCas(
     [
