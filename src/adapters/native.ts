@@ -910,6 +910,11 @@ export class NativeCubridAdapter implements DriverAdapter {
       this.assertTransactionSession(cas);
       this.endTransaction();
     } catch (error) {
+      // A damaged COMMIT reply may have followed a commit the server applied.
+      // Count the outcome before dropping the session, like a lost COMMIT reply.
+      if (error instanceof MalformedReplyError) {
+        await cas.discardSession(true);
+      }
       await this.dropSessionIfCommitLost(cas, error);
       const outcomeUnknown = this.transactionOutcomeUnknown(cas);
       this.recordTransactionAbort(error);
@@ -940,6 +945,12 @@ export class NativeCubridAdapter implements DriverAdapter {
 
       this.endTransaction();
     } catch (error) {
+      // The ROLLBACK may have run before its reply was damaged. Drop the
+      // session so the transaction cannot be committed later, and report the
+      // outcome as unknown, as for a lost ROLLBACK reply.
+      if (error instanceof MalformedReplyError) {
+        await cas.discardSession(true);
+      }
       const outcomeUnknown = this.transactionOutcomeUnknown(cas);
       this.recordTransactionAbort(error);
       await this.dropSessionIfServerLost(cas);
@@ -1847,6 +1858,11 @@ export class NativeCubridAdapter implements DriverAdapter {
       try {
         parseSimpleResponse(responsePayload);
       } catch (error) {
+        if (error instanceof MalformedReplyError) {
+          // A damaged COMMIT may have followed a commit the server applied; a
+          // damaged ROLLBACK only needs the session gone so nothing commits.
+          await cas.discardSession(type === EndTranType.COMMIT);
+        }
         if (type === EndTranType.COMMIT) {
           await this.dropSessionIfCommitLost(cas, error);
         }
