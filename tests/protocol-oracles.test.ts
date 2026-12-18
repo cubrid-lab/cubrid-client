@@ -290,7 +290,7 @@ test("the first unsupported value is reported only once the whole reply holds to
   );
 });
 
-test("FETCH rejects every incomplete prefix and inconsistent cell length or row count", () => {
+test("FETCH rejects every incomplete prefix, inconsistent cell length and overstated row count", () => {
   const column = { type: 8, name: "n" } as never;
   const makeRow = (index: number, value: number) =>
     Buffer.concat([i32(index), Buffer.alloc(8), i32(4), i32(value)]);
@@ -334,6 +334,24 @@ test("FETCH rejects every incomplete prefix and inconsistent cell length or row 
       `last cell=${size}`,
     );
   }
+});
+
+test("FETCH does not reject a row count at or below the rows carried", () => {
+  // parseFetch reads exactly the declared number of rows and does not look at the bytes after
+  // them, so only an overstated count is an error. These three outcomes pin today's behavior so a
+  // change to it is deliberate; they are not a statement about what the CAS server sends.
+  const column = { type: 8, name: "n" } as never;
+  const makeRow = (index: number, value: number) =>
+    Buffer.concat([i32(index), Buffer.alloc(8), i32(4), i32(value)]);
+  const reply = (count: number) =>
+    Buffer.concat([i32(0), i32(count), makeRow(1, 42), makeRow(2, 23)]);
+
+  // Zero rows declared: the two carried rows are ignored.
+  assert.deepEqual(parseFetch(reply(0), [column]), { tupleCount: 0, rows: [] });
+  // One row declared: the first row is returned and the second is dropped without an error.
+  assert.deepEqual(parseFetch(reply(1), [column]), { tupleCount: 1, rows: [{ n: 42 }] });
+  // A negative count is returned as is, with no rows.
+  assert.deepEqual(parseFetch(reply(-1), [column]), { tupleCount: -1, rows: [] });
 });
 
 test("PREPARE_AND_EXECUTE rejects an inline FETCH that ends before its declared rows", () => {

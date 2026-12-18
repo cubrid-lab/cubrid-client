@@ -107,9 +107,11 @@ of fragmented and coalesced frames.
 [FrameReader tests](../tests/frame-reader.test.ts) use seeds `1`, `42` and
 `382` to vary chunk boundaries across consecutive in-memory frames. Failures
 identify the seed and the chunk sizes. The [parser tests](../tests/protocol-oracles.test.ts)
-check every incomplete prefix of a synthetic two-row FETCH reply and vary its
-declared cell length and row count. Failures identify the prefix length or the
-changed field. The tests reuse the existing test-local frame and integer
+check every incomplete prefix of a synthetic two-row FETCH reply, vary its
+declared cell length and overstate its row count. A row count of zero, one or a
+negative number is not rejected: the parser reads only the declared rows, and a
+test pins that outcome. Failures identify the prefix length or the changed
+field. The tests reuse the existing test-local frame and integer
 layouts and require no new captures or test dependencies.
 
 Run the focused checks with:
