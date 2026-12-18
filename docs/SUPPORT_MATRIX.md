@@ -130,8 +130,8 @@ All ten `Integration: executeMany (#86)` cases passed on both: the 1000 rows wer
 visible from a second connection; the failed autocommit batch left only the row
 that existed before it and the same session then inserted again; and after the
 abort during a lock wait, nothing from the batch was committed and a follow-up
-`executeMany()` inserted the next row on the same session, so the session stayed
-usable rather than being retired.
+`executeMany()` inserted the next row. The test does not check whether that
+follow-up ran on the same session or on a new one.
 
 Generated insert ids (`lastInsertId`, GET_LAST_INSERT_ID and, with
 `{ generatedKeys: true }`, GET_GENERATED_KEYS) are asserted against local
