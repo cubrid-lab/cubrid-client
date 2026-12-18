@@ -156,7 +156,17 @@ literal path, the prepared path and `executeMany()`, in `Asia/Seoul` and
 `America/Los_Angeles` sessions: the instant is kept in TIMESTAMPTZ, TIMESTAMPLTZ,
 DATETIMETZ and DATETIMELTZ, DATE, TIME and DATETIME get the UTC fields, TIMESTAMP
 gets the instant in the session zone, and a TIMESTAMPTZ past 2038 is refused. Both
-versions answered the same. 11.0 and 11.2 were not measured.
+versions answered the same. On 2026-12-11 the same six tests passed unchanged on
+CUBRID 11.0.17.0452 and 11.2.9.0866, with Node 22 and the driver at `main` `0dec06f`
+([run 48695322190](https://github.com/cubrid-lab/cubrid-client/actions/runs/48695322190),
+`workflow_dispatch`, 329/329 integration tests with 0 skipped on each). In the same
+run the tests of a plain `Date` written to zone-aware columns
+([#273](https://github.com/cubrid-lab/cubrid-client/issues/273)) and of DATE, TIME,
+TIMESTAMP and DATETIME round trips under `TZ=UTC`, `Asia/Seoul` and
+`America/Los_Angeles`, including a TIMESTAMP in a DST overlap
+([#250](https://github.com/cubrid-lab/cubrid-client/issues/250)), also passed on both
+versions. These tests compare with values computed from their fixtures; they set no
+UTC session zone.
 
 Identifier quoting by `escapeIdentifier()` and `buildWhere()` is asserted against
 local `cubrid/cubrid` 10.2 and 11.4 containers in both `no_backslash_escapes`
