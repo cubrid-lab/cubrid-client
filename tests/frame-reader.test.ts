@@ -70,6 +70,49 @@ test("FrameReader serves several frames from one chunk in order", async () => {
   assert.equal(await readFrame(reader), "three");
 });
 
+for (const seed of [1, 42, 382]) {
+  test(`FrameReader preserves adjacent frames across chunk boundaries (seed ${seed})`, {
+    timeout: 5000,
+  }, async () => {
+    const { socket, reader } = fake();
+    const payloads = ["first", "", "third reply", "last"];
+    const bytes = Buffer.concat(payloads.map(frame));
+    const chunks: number[] = [];
+    let state = seed;
+    let offset = 0;
+
+    try {
+      const replies = (async () => {
+        const received: string[] = [];
+        for (const _payload of payloads) {
+          received.push(await readFrame(reader));
+        }
+        return received;
+      })();
+      const observed = replies.then(
+        (received) => ({ received }),
+        (error: unknown) => ({ error }),
+      );
+
+      while (offset < bytes.length) {
+        // Use the high bits of a 32-bit linear congruential generator for the chunk size.
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        const end = Math.min(bytes.length, offset + 1 + (state >>> 28));
+        chunks.push(end - offset);
+        socket.push(bytes.subarray(offset, end));
+        offset = end;
+        await tick();
+      }
+      socket.push(null);
+
+      assert.deepEqual(await observed, { received: payloads }, `chunk sizes ${chunks.join(",")}`);
+    } finally {
+      reader.dispose();
+      socket.destroy();
+    }
+  });
+}
+
 test("FrameReader loses no chunk delivered in the same tick as the one ending DATA_LENGTH", async () => {
   // The reader before #253 dropped the second chunk here: its body read had
   // not attached a listener yet when the stream emitted it.
