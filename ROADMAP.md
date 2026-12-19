@@ -1,13 +1,13 @@
 # Roadmap
 
-Updated 2026-12-07. This roadmap covers the TypeScript/Node.js
+Updated 2026-12-18. This roadmap covers the TypeScript/Node.js
 `cubrid-client` package.
 
 ## Current release
 
 The [npm package page](https://www.npmjs.com/package/cubrid-client) is the
 source of truth for the published version: its `latest` tag is the current
-release (`npm view cubrid-client version`). On 2026-12-07 `latest` was 1.7.0;
+release (`npm view cubrid-client version`). On 2026-12-18 `latest` was 1.7.2;
 this dated snapshot is not updated with each release. The [GitHub releases](https://github.com/cubrid-lab/cubrid-client/releases)
 and the [release notes](docs/releases/README.md) describe each version. See the
 [changelog](CHANGELOG.md) for shipped changes and the
@@ -23,39 +23,74 @@ still served 1.1.0. Trusted Publishing later published 1.2.0 and 1.3.0 to npm.
 The [release decision](docs/RELEASE_DECISION.md) preserves the original sign-off
 record and the scope of the live evidence available at the time.
 
-## 2.0 design
+## Release plan
 
-No 2.0 is planned now (maintainer decision, 2026-12-07, recorded in
-[ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07)).
-The `*Prepared` methods are not removed and the driver interface does not move to
-a `cubrid-client/driver` subpath. A future major is limited to real default
-changes, such as the UTC temporal default
-([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md)), each with its own
-ADR. A possible Node.js minimum increase is not decided. The
-[2.0 API design](docs/design/v2-api.md) and the
-[interface review](docs/V2_INTERFACE_REVIEW.md) are kept as records. Review the
-[1.x compatibility policy](#compatibility-and-release-policy) for the current
-contract.
+The [milestones](https://github.com/cubrid-lab/cubrid-client/milestones) group
+the open issues by release. This plan was set on 2026-12-18; each issue keeps
+its own acceptance criteria.
+
+1. **1.7.3** ([milestone](https://github.com/cubrid-lab/cubrid-client/milestone/2)):
+   a damaged END_TRAN reply is reported as an unknown outcome and discards its
+   session ([#386](https://github.com/cubrid-lab/cubrid-client/issues/386);
+   the change is proposed in
+   [#387](https://github.com/cubrid-lab/cubrid-client/pull/387), open on
+   2026-12-19),
+   with the batch evidence for CUBRID 11.0 and 11.2
+   ([#384](https://github.com/cubrid-lab/cubrid-client/issues/384)) and the
+   CAS reply boundary tests
+   ([#382](https://github.com/cubrid-lab/cubrid-client/issues/382)).
+2. **1.x maintenance** ([milestone](https://github.com/cubrid-lab/cubrid-client/milestone/3)):
+   the open 1.x work below. 1.x takes fixes, verification and documentation
+   only; `engines.node` stays `>=18`.
+3. **2.0.0** ([milestone](https://github.com/cubrid-lab/cubrid-client/milestone/4)):
+   planned together with drizzle-cubrid 2.0, see [2.0 plan](#20-plan).
 
 ## Current open 1.x work
 
 Each open item has an owning issue. This roadmap records its remaining scope
-on 2026-12-07; the issue is authoritative and keeps its own acceptance criteria.
+on 2026-12-18; the issue is authoritative.
 
 | Remaining scope | Owner |
 | --- | --- |
 | Maintainer decision on the proposed `npm deprecate` warnings for affected older releases and, if approved, verification of that metadata. The version audit and the [advisory](docs/advisories/literal-parameters-1.4.0.md) are complete; nothing has been deprecated. | [#290](https://github.com/cubrid-lab/cubrid-client/issues/290) |
-| Adopt the corrected [TypeScript Cookbook](https://github.com/cubrid-lab/cubrid-cookbook-typescript) baseline in `release-validation.yml` after the corrected Cookbook change is merged and verification recorded ([Cookbook #1](https://github.com/cubrid-lab/cubrid-cookbook-typescript/issues/1)). The drizzle-cubrid scenario map and its untested cells are done ([#360](https://github.com/cubrid-lab/cubrid-client/pull/360)). | [#305](https://github.com/cubrid-lab/cubrid-client/issues/305) |
-| Classify CUBRID error `-199` ("Server no longer responding", seen on 11.2 after a server restart) as a lost connection, after reproducing it with a driver-level live test. | [#362](https://github.com/cubrid-lab/cubrid-client/issues/362) |
+| Verify timezone-aware prepared values on CUBRID 11.0 and 11.2 with a recorded live run. | [#385](https://github.com/cubrid-lab/cubrid-client/issues/385) |
+| Count a damaged deferred COMMIT reply once, not twice, in the connection failure counters. The second count comes with the change proposed in [#387](https://github.com/cubrid-lab/cubrid-client/pull/387), and no caller reads the counts by value today. | [#389](https://github.com/cubrid-lab/cubrid-client/issues/389) |
 
-Recently completed: the runtime behavior downstream consumers rely on is mapped
-to live tests in [docs/CONSUMER_INVENTORY.md](docs/CONSUMER_INVENTORY.md#runtime-behavior-the-fixtures-cannot-check)
-([#300](https://github.com/cubrid-lab/cubrid-client/issues/300), closed by
-[#360](https://github.com/cubrid-lab/cubrid-client/pull/360)), and migration from
-drizzle-cubrid's legacy manual transaction fallback is verified in the
+Recently completed: error `-199` is classified as a lost connection
+([#362](https://github.com/cubrid-lab/cubrid-client/issues/362)); the
+drizzle-cubrid integration scenarios are mapped to live tests
+([#305](https://github.com/cubrid-lab/cubrid-client/issues/305), with the
+TypeScript Cookbook baseline tracked in
+[Cookbook #1](https://github.com/cubrid-lab/cubrid-cookbook-typescript/issues/1));
+the runtime behavior downstream consumers rely on is mapped to live tests in
+[docs/CONSUMER_INVENTORY.md](docs/CONSUMER_INVENTORY.md#runtime-behavior-the-fixtures-cannot-check)
+([#300](https://github.com/cubrid-lab/cubrid-client/issues/300)); and migration
+from drizzle-cubrid's legacy manual transaction fallback is verified in the
 [interface review](docs/V2_INTERFACE_REVIEW.md#drizzle-transaction-migration-baseline-304)
-([#304](https://github.com/cubrid-lab/cubrid-client/issues/304), closed by
-[#361](https://github.com/cubrid-lab/cubrid-client/pull/361)).
+([#304](https://github.com/cubrid-lab/cubrid-client/issues/304)).
+
+## 2.0 plan
+
+On 2026-12-07 no 2.0 was planned
+([ADR 0011](docs/adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07)):
+the `*Prepared` methods stay and the driver interface does not move to a
+`cubrid-client/driver` subpath. On 2026-12-18 the maintainer asked to plan a
+2.0 together with drizzle-cubrid 2.0. The scope is open in
+[#390](https://github.com/cubrid-lab/cubrid-client/issues/390) and nothing
+below is decided until its ADR is:
+
+- **Node.js minimum 24.** Node 18 reached end of life on 2025-04-30 and Node 20
+  on 2026-04-30; Node 22 reaches it on 2027-04-30. Needs a new ADR; every 1.x
+  release keeps `>=18` ([ADR 0006](docs/adr/0006-node-18-support-through-1x.md)).
+- **UTC temporal default** ([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md),
+  [#250](https://github.com/cubrid-lab/cubrid-client/issues/250)).
+
+**Timing.** drizzle-cubrid starts its 2.0 when drizzle-orm 1.0 is stable
+([drizzle-cubrid#342](https://github.com/cubrid-lab/drizzle-cubrid/issues/342)).
+cubrid-client 2.0 is released first, so that drizzle-cubrid 2.0 can declare
+`cubrid-client ^2`, and both ship with one migration guide. The
+[2.0 API design](docs/design/v2-api.md) and the
+[interface review](docs/V2_INTERFACE_REVIEW.md) are kept as records.
 
 ## Requirements for every release
 
