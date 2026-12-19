@@ -156,7 +156,21 @@ literal path, the prepared path and `executeMany()`, in `Asia/Seoul` and
 `America/Los_Angeles` sessions: the instant is kept in TIMESTAMPTZ, TIMESTAMPLTZ,
 DATETIMETZ and DATETIMELTZ, DATE, TIME and DATETIME get the UTC fields, TIMESTAMP
 gets the instant in the session zone, and a TIMESTAMPTZ past 2038 is refused. Both
-versions answered the same. 11.0 and 11.2 were not measured.
+versions answered the same. On 2026-12-11 the same six tests passed unchanged on
+CUBRID 11.0.17.0452 and 11.2.9.0866, with Node 22 and the driver at `main` `0dec06f`
+([run 48695322190](https://github.com/cubrid-lab/cubrid-client/actions/runs/48695322190),
+`workflow_dispatch`, 329/329 integration tests with 0 skipped on each). In the same
+run two more groups of tests passed on both versions. The tests of a plain `Date`
+written to zone-aware columns
+([#273](https://github.com/cubrid-lab/cubrid-client/issues/273)) write in
+`Asia/Seoul` and `America/Los_Angeles` sessions, and also write a control row in a
+`+00:00` session. The DATE, TIME, TIMESTAMP and DATETIME tests
+([#250](https://github.com/cubrid-lab/cubrid-client/issues/250)) write their rows once,
+under the process time zone of the test run, and read them back with the process
+`TZ` set to `UTC`, `Asia/Seoul` and `America/Los_Angeles` in turn. Their DST-overlap
+check casts two TIMESTAMPTZ literals to TIMESTAMP in an `America/Los_Angeles`
+session; it stores no value. These tests compare with values computed from their
+fixtures.
 
 Identifier quoting by `escapeIdentifier()` and `buildWhere()` is asserted against
 local `cubrid/cubrid` 10.2 and 11.4 containers in both `no_backslash_escapes`
