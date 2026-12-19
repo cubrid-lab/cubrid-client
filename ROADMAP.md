@@ -31,8 +31,10 @@ its own acceptance criteria.
 
 1. **1.7.3** ([milestone](https://github.com/cubrid-lab/cubrid-client/milestone/2)):
    a damaged END_TRAN reply is reported as an unknown outcome and discards its
-   session ([#386](https://github.com/cubrid-lab/cubrid-client/issues/386),
-   fixed in [#387](https://github.com/cubrid-lab/cubrid-client/pull/387)),
+   session ([#386](https://github.com/cubrid-lab/cubrid-client/issues/386);
+   the change is proposed in
+   [#387](https://github.com/cubrid-lab/cubrid-client/pull/387), open on
+   2026-12-19),
    with the batch evidence for CUBRID 11.0 and 11.2
    ([#384](https://github.com/cubrid-lab/cubrid-client/issues/384)) and the
    CAS reply boundary tests
@@ -52,7 +54,7 @@ on 2026-12-18; the issue is authoritative.
 | --- | --- |
 | Maintainer decision on the proposed `npm deprecate` warnings for affected older releases and, if approved, verification of that metadata. The version audit and the [advisory](docs/advisories/literal-parameters-1.4.0.md) are complete; nothing has been deprecated. | [#290](https://github.com/cubrid-lab/cubrid-client/issues/290) |
 | Verify timezone-aware prepared values on CUBRID 11.0 and 11.2 with a recorded live run. | [#385](https://github.com/cubrid-lab/cubrid-client/issues/385) |
-| Count a damaged deferred COMMIT reply once, not twice, in the connection failure counters. No caller reads the counts by value today. | [#389](https://github.com/cubrid-lab/cubrid-client/issues/389) |
+| Count a damaged deferred COMMIT reply once, not twice, in the connection failure counters. The second count comes with the change proposed in [#387](https://github.com/cubrid-lab/cubrid-client/pull/387), and no caller reads the counts by value today. | [#389](https://github.com/cubrid-lab/cubrid-client/issues/389) |
 
 Recently completed: error `-199` is classified as a lost connection
 ([#362](https://github.com/cubrid-lab/cubrid-client/issues/362)); the
