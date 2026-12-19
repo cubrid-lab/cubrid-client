@@ -638,6 +638,61 @@ test("commit: an END_TRAN error reply is false", async () => {
   });
 });
 
+test("commit: a reply too short to hold a response code is true and drops the session", async () => {
+  // The frame arrived but its body cannot say whether the server committed, so
+  // the END_TRAN outcome is unknown. The session must not carry later work.
+  await withCas(
+    [
+      [INSERT_OK, OK, Buffer.alloc(0)],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        await client.beginTransaction();
+        await client.query(STATEMENT("short-commit"));
+        const error = await failure(client.commit());
+        assert.ok(error instanceof TransactionError);
+        assertOutcome(error, true);
+
+        assert.deepEqual(await client.query(STATEMENT("after")), []);
+        assert.equal(cas.requests.length, 2);
+        assert.equal(cas.sent("short-commit"), 1);
+      } finally {
+        await client.rollback().catch(() => undefined);
+        await client.close();
+      }
+    },
+  );
+});
+
+test("rollback: a reply too short to hold a response code is true and drops the session", async () => {
+  // A ROLLBACK may have run before its damaged reply arrived, so its outcome is
+  // unknown too; the drop makes sure the transaction cannot be committed later.
+  await withCas(
+    [
+      [INSERT_OK, OK, Buffer.alloc(0)],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        await client.beginTransaction();
+        await client.query(STATEMENT("short-rollback"));
+        const error = await failure(client.rollback());
+        assert.ok(error instanceof TransactionError);
+        assertOutcome(error, true);
+
+        assert.deepEqual(await client.query(STATEMENT("after")), []);
+        assert.equal(cas.requests.length, 2);
+        assert.equal(cas.sent("short-rollback"), 1);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});
+
 test("commit: refused unsent after a statement was lost, the transaction is still true", async () => {
   await withCas([[CLOSE], [CLOSE]], async (cas) => {
     const client = clientFor(cas.port);
@@ -1052,6 +1107,28 @@ test("-199: executePrepared() is false when it answered EXECUTE, true when it an
   );
 });
 
+test("executePrepared: a deferred COMMIT reply too short to hold a response code is true", async () => {
+  // The statement ran and the driver sent COMMIT itself, so a reply that cannot
+  // say whether it applied leaves the statement's outcome unknown.
+  await withCas(
+    [
+      [PREPARE_ONE_MARKER, EXECUTE_ONE_ROW, NO_INSERT_ID, Buffer.alloc(0)],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        assertOutcome(await failure(client.executePrepared(ONE_MARKER, [2])), true);
+
+        assert.deepEqual(await client.query(STATEMENT("after")), []);
+        assert.equal(cas.requests.length, 2);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});
+
 test("-199: executeMany() is false when rolled back, never also true, and true when the COMMIT got it", async () => {
   await withCas(
     [
@@ -1099,6 +1176,37 @@ test("-199: executeMany() is false when rolled back, never also true, and true w
         for (const client of clients) {
           await client.close();
         }
+      }
+    },
+  );
+});
+
+test("executeMany: a short cleanup ROLLBACK reply is true", async () => {
+  // A failed set ends the autocommit batch with a ROLLBACK; a reply too short to
+  // read cannot prove that it ran, so the batch outcome stays unknown.
+  await withCas(
+    [
+      [PREPARE_TWO_MARKERS, hex(EXECUTE_ARRAY_FRAMES.insertMiddleDuplicate), OK, Buffer.alloc(0)],
+      [INSERT_OK, OK],
+    ],
+    async (cas) => {
+      const client = clientFor(cas.port);
+      try {
+        const error = await failure(
+          client.executeMany("INSERT INTO c_em (id, v) VALUES (?, ?)", [
+            [6, "f"],
+            [1, "dup"],
+            [7, "g"],
+          ]),
+        );
+        assertOutcome(error, true);
+        assert.equal((error as CubridErrorDetails).code, -670);
+        assert.equal((error as QueryError).batch?.rolledBack, true);
+
+        await client.query(STATEMENT("next"));
+        assert.equal(cas.requests.length, 2);
+      } finally {
+        await client.close();
       }
     },
   );

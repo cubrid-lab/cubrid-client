@@ -940,6 +940,25 @@ test("parseSimpleResponse succeeds for non-negative code", () => {
   assert.doesNotThrow(() => parseSimpleResponse(buf));
 });
 
+test("parseSimpleResponse rejects a reply too short to hold a response code", () => {
+  for (const length of [0, 1, 2, 3]) {
+    assert.throws(
+      () => parseSimpleResponse(Buffer.alloc(length)),
+      (error: Error) =>
+        error instanceof MalformedReplyError &&
+        error.message === `Malformed CAS packet: reply of ${length} bytes`,
+    );
+  }
+});
+
+test("parseSimpleResponse reports a truncated error block as malformed", () => {
+  // A negative response code with no room for the error code and message.
+  const buf = Buffer.alloc(4);
+  buf.writeInt32BE(-1, 0);
+
+  assert.throws(() => parseSimpleResponse(buf), MalformedReplyError);
+});
+
 test("parseSimpleResponse throws on negative code", () => {
   const errMsg = "Operation failed\0";
   const buf = Buffer.alloc(4 + 4 + errMsg.length);
