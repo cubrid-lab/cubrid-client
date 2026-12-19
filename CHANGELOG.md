@@ -5,6 +5,13 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.3](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.2...v1.7.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* treat a damaged END_TRAN reply as an unknown outcome ([#387](https://github.com/cubrid-lab/cubrid-client/issues/387)) ([4674440](https://github.com/cubrid-lab/cubrid-client/commit/4674440c9f392d67d4c514d88fea517cc42350e7))
+
 ## [1.7.2](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.1...v1.7.2) (2026-12-09)
 
 
