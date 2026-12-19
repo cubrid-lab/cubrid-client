@@ -290,19 +290,71 @@ test("the first unsupported value is reported only once the whole reply holds to
   );
 });
 
-test("a reply that ends before its declared rows is malformed, not a short result", () => {
+test("FETCH rejects every incomplete prefix, inconsistent cell length and overstated row count", () => {
   const column = { type: 8, name: "n" } as never;
-  const row = Buffer.concat([i32(1), Buffer.alloc(8), i32(4), i32(42)]);
+  const makeRow = (index: number, value: number) =>
+    Buffer.concat([i32(index), Buffer.alloc(8), i32(4), i32(value)]);
+  const status = i32(0);
+  const rowCount = i32(2);
+  const first = makeRow(1, 42);
+  const last = makeRow(2, 23);
+  const complete = Buffer.concat([status, rowCount, first, last]);
+  assert.deepEqual(parseFetch(complete, [column]), {
+    tupleCount: 2,
+    rows: [{ n: 42 }, { n: 23 }],
+  });
 
-  // FETCH declares two rows. One complete row, then none, then a row cut inside its cells.
-  for (const body of [row, Buffer.alloc(0), row.subarray(0, -2)]) {
+  for (let bytes = 0; bytes < complete.length; bytes += 1) {
     assert.throws(
-      () => parseFetch(Buffer.concat([i32(0), i32(2), body]), [column]),
-      (error: Error) => error instanceof MalformedReplyError,
+      () => parseFetch(complete.subarray(0, bytes), [column]),
+      MalformedReplyError,
+      `FETCH prefix of ${bytes}/${complete.length} bytes`,
     );
   }
-  assert.deepEqual(parseFetch(Buffer.concat([i32(0), i32(1), row]), [column]).rows, [{ n: 42 }]);
 
+  for (const count of [3, 4, 8]) {
+    const inconsistent = Buffer.concat([status, i32(count), first, last]);
+    assert.throws(() => parseFetch(inconsistent, [column]), MalformedReplyError, `rows=${count}`);
+  }
+
+  // Leave the final cell's four bytes in place while varying its length field.
+  for (const size of [1, 2, 3, 5, 8]) {
+    const inconsistent = Buffer.concat([
+      status,
+      rowCount,
+      first,
+      i32(2),
+      Buffer.alloc(8),
+      i32(size),
+      i32(23),
+    ]);
+    assert.throws(
+      () => parseFetch(inconsistent, [column]),
+      MalformedReplyError,
+      `last cell=${size}`,
+    );
+  }
+});
+
+test("FETCH does not reject a row count at or below the rows carried", () => {
+  // parseFetch reads exactly the declared number of rows and does not look at the bytes after
+  // them, so only an overstated count is an error. These three outcomes pin today's behavior so a
+  // change to it is deliberate; they are not a statement about what the CAS server sends.
+  const column = { type: 8, name: "n" } as never;
+  const makeRow = (index: number, value: number) =>
+    Buffer.concat([i32(index), Buffer.alloc(8), i32(4), i32(value)]);
+  const reply = (count: number) =>
+    Buffer.concat([i32(0), i32(count), makeRow(1, 42), makeRow(2, 23)]);
+
+  // Zero rows declared: the two carried rows are ignored.
+  assert.deepEqual(parseFetch(reply(0), [column]), { tupleCount: 0, rows: [] });
+  // One row declared: the first row is returned and the second is dropped without an error.
+  assert.deepEqual(parseFetch(reply(1), [column]), { tupleCount: 1, rows: [{ n: 42 }] });
+  // A negative count is returned as is, with no rows.
+  assert.deepEqual(parseFetch(reply(-1), [column]), { tupleCount: -1, rows: [] });
+});
+
+test("PREPARE_AND_EXECUTE rejects an inline FETCH that ends before its declared rows", () => {
   // The inline rows of PREPARE_AND_EXECUTE declare two tuples but carry one.
   const wire = selectWire(8, i32(42));
   assert.deepEqual(parsePrepareAndExecute(wire, 1).rows, [{ value: 42 }]);
