@@ -170,16 +170,16 @@ function assertStreamWanted(cursor?: StreamCursor): void {
 }
 
 /**
- * Fatal so a CLOB that is not UTF-8 is refused, not silently given U+FFFD. With
- * charset "iso-8859-1" every byte is a character and nothing is refused.
- */
-/**
  * Damaged replies whose session was already dropped, and counted as an unknown
  * outcome, where the reply was read. The same error passes through
  * withQueryHandle() on its way up, which must not drop and count it again (#389).
  */
 const sessionDiscardedFor = new WeakSet<object>();
 
+/**
+ * Fatal so a CLOB that is not UTF-8 is refused, not silently given U+FFFD. With
+ * charset "iso-8859-1" every byte is a character and nothing is refused.
+ */
 const CLOB_DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** The connection a query was issued on, and its failure count at that moment. */
