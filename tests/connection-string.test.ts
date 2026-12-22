@@ -69,3 +69,47 @@ test("parseConnectionString rejects URL without database", () => {
 test("parseConnectionString rejects invalid URL text", () => {
   assert.throws(() => parseConnectionString("not-a-url"), /Invalid CUBRID connection URL/);
 });
+
+for (const [what, url] of [
+  ["user", "cubrid://a%zz:secret@localhost/demodb"],
+  ["password", "cubrid://dba:%E0%A4%A@localhost/demodb"],
+  ["database name", "cubrid://dba:secret@localhost/%E0%A4%A"],
+] as const) {
+  test(`parseConnectionString reports malformed percent-encoding in the ${what} as an Error (#396)`, () => {
+    assert.throws(
+      () => parseConnectionString(url),
+      (err: unknown) =>
+        err instanceof Error &&
+        !(err instanceof URIError) &&
+        err.message === `Connection URL contains invalid percent-encoding in the ${what}.`,
+    );
+  });
+}
+
+test("parseConnectionString does not put the malformed credential into the error (#396)", () => {
+  assert.throws(
+    () => parseConnectionString("cubrid://dba:hunter2%zz@localhost/demodb"),
+    (err: unknown) => err instanceof Error && !err.message.includes("hunter2"),
+  );
+});
+
+for (const url of [
+  "cubrid://dba:secret@localhost/demodb/extra/segment",
+  "cubrid://dba:secret@localhost/demodb/extra",
+  "cubrid://dba:secret@localhost/demodb/",
+]) {
+  test(`parseConnectionString rejects extra path segments in ${url} (#396)`, () => {
+    assert.throws(
+      () => parseConnectionString(url),
+      /Connection URL must contain only the database name in its path\./,
+    );
+  });
+}
+
+test("parseConnectionString still decodes valid percent-encoding, including an encoded slash (#396)", () => {
+  const config = parseConnectionString("cubrid://d%40ba:p%3Aw%2Fd@localhost/my%2Fdb");
+
+  assert.equal(config.user, "d@ba");
+  assert.equal(config.password, "p:w/d");
+  assert.equal(config.database, "my/db");
+});

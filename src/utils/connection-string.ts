@@ -8,6 +8,19 @@ export interface ConnectionConfig {
 
 const DEFAULT_PORT = 33000;
 
+/**
+ * `decodeURIComponent()` throws a bare `URIError` on malformed percent-encoding. Report it
+ * as the same kind of error as the other URL problems, and name only the part that is
+ * malformed: the value itself may be a password and is never put into the message.
+ */
+function decodePart(value: string, what: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new Error(`Connection URL contains invalid percent-encoding in the ${what}.`);
+  }
+}
+
 export function parseConnectionString(url: string): ConnectionConfig {
   let parsed: URL;
 
@@ -26,7 +39,14 @@ export function parseConnectionString(url: string): ConnectionConfig {
     throw new Error("Connection URL must include a host.");
   }
 
-  const database = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+  const rawDatabase = parsed.pathname.replace(/^\//, "");
+
+  // An encoded slash (`%2F`) is still allowed inside the name; a literal one starts another segment.
+  if (rawDatabase.includes("/")) {
+    throw new Error("Connection URL must contain only the database name in its path.");
+  }
+
+  const database = decodePart(rawDatabase, "database name");
 
   if (!database) {
     throw new Error("Connection URL must include a database name.");
@@ -42,7 +62,7 @@ export function parseConnectionString(url: string): ConnectionConfig {
     host: hostname.startsWith("[") ? hostname.slice(1, -1) : hostname,
     port,
     database,
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
+    user: decodePart(parsed.username, "user"),
+    password: decodePart(parsed.password, "password"),
   };
 }

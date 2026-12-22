@@ -113,7 +113,11 @@ await db.close();
 `parseConnectionString(url: string): ConnectionConfig` parses a `cubrid://` URL
 into `host`, `port`, `database`, `user` and `password`. Surround an IPv6 address
 with brackets in the URL. The returned `host` is the bare address, and the port
-defaults to `33000` if omitted.
+defaults to `33000` if omitted. The path holds only the database name: a URL with
+another path segment, such as `cubrid://dba@host/db/extra`, is rejected, and an
+encoded slash (`%2F`) stays part of the name. Percent-encoded user, password and
+database names are decoded; a malformed encoding throws an `Error` that names the
+part, not its value.
 
 ```ts
 import { createClient, parseConnectionString } from "cubrid-client";
