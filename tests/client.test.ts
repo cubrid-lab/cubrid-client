@@ -241,6 +241,39 @@ for (const maxReplyBytes of [
   });
 }
 
+for (const port of [0, -1, 65536, 70000, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+  test(`createClient rejects port ${port} (#395)`, () => {
+    assert.throws(() => createClient({ ...baseOptions(), port }), {
+      name: "RangeError",
+      message: "port must be an integer between 1 and 65535.",
+    });
+  });
+}
+
+test("normalizeConfig keeps the default and the edge values of port (#395)", () => {
+  assert.equal(normalizeConfig(baseOptions()).port, 33000);
+  assert.equal(normalizeConfig({ ...baseOptions(), port: 1 }).port, 1);
+  assert.equal(normalizeConfig({ ...baseOptions(), port: 65535 }).port, 65535);
+});
+
+for (const connectionTimeout of [-1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31]) {
+  test(`createClient rejects connectionTimeout ${connectionTimeout} (#395)`, () => {
+    assert.throws(() => createClient({ ...baseOptions(), connectionTimeout }), {
+      name: "RangeError",
+      message: "connectionTimeout must be between 0 and 2147483647 milliseconds.",
+    });
+  });
+}
+
+test("normalizeConfig keeps a valid connectionTimeout, and 0 still disables it (#395)", () => {
+  assert.equal(
+    normalizeConfig({ ...baseOptions(), connectionTimeout: 2500 }).connectionTimeout,
+    2500,
+  );
+  assert.equal(normalizeConfig({ ...baseOptions(), connectionTimeout: 0 }).connectionTimeout, 0);
+  assert.equal(normalizeConfig(baseOptions()).connectionTimeout, undefined);
+});
+
 for (const readTimeout of [-1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31]) {
   test(`createClient rejects readTimeout ${readTimeout}`, () => {
     assert.throws(() => createClient({ ...baseOptions(), readTimeout }), RangeError);

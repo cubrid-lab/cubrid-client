@@ -38,11 +38,11 @@ await db.close();
 | Option | Type | Required | Default | Description |
 |--------|------|----------|---------|-------------|
 | `host` | `string` | Yes | — | CUBRID server hostname or IP address |
-| `port` | `number` | No | `33000` | CUBRID broker port |
+| `port` | `number` | No | `33000` | CUBRID broker port, an integer from 1 to 65535 |
 | `database` | `string` | Yes | — | Database name to connect to. At most 31 bytes in UTF-8, see [Credential length](#credential-length) |
 | `user` | `string` | Yes | — | Database user (typically `"dba"`). At most 31 bytes in UTF-8 |
 | `password` | `string` | No | `""` | Database password (empty string for no password). At most 31 bytes in UTF-8 |
-| `connectionTimeout` | `number` | No | `10000` | Limit of each TCP connect in milliseconds; `0` leaves it to the operating system. See [Connection limits](#connection-limits) |
+| `connectionTimeout` | `number` | No | `10000` | Limit of each TCP connect in milliseconds, from 0 to 2147483647; `0` leaves it to the operating system. See [Connection limits](#connection-limits) |
 | `readTimeout` | `number` | No | — | Milliseconds of server inactivity before a request fails. See [Read timeout](#read-timeout) |
 | `maxReplyBytes` | `number` | No | `1073741824` (1 GiB) | Largest single reply accepted from the server, in bytes. See [Reply size limit](#reply-size-limit) |
 | `maxConnectionRetryCount` | `number` | No | — | Retries after a failed TCP connect (default `0`). See [Connection retries](#connection-retries) |
