@@ -5,6 +5,16 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.4](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.3...v1.7.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* count a damaged deferred COMMIT reply once in failedExchanges and unknownOutcomes ([#404](https://github.com/cubrid-lab/cubrid-client/issues/404)) ([d079ec3](https://github.com/cubrid-lab/cubrid-client/commit/d079ec37fc016ea48145f2ed239308d4ef07ed46))
+* reject an empty or NUL-containing name in escapeIdentifier() ([#405](https://github.com/cubrid-lab/cubrid-client/issues/405)) ([f47a7b5](https://github.com/cubrid-lab/cubrid-client/commit/f47a7b5d2f62a7d42cc34c613e70d12182bea3c5)), refs [#397](https://github.com/cubrid-lab/cubrid-client/issues/397)
+* reject an invalid port or connectionTimeout in normalizeConfig() ([#402](https://github.com/cubrid-lab/cubrid-client/issues/402)) ([2db60de](https://github.com/cubrid-lab/cubrid-client/commit/2db60de549ce02a27c009c23ee0065da6ad71c19))
+* report malformed percent-encoding and extra path segments in parseConnectionString() ([#403](https://github.com/cubrid-lab/cubrid-client/issues/403)) ([0e79e34](https://github.com/cubrid-lab/cubrid-client/commit/0e79e34fb96f8637feed3118e9e09bacc27667ab))
+
 ## [1.7.3](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.2...v1.7.3) (2026-12-23)
 
 
