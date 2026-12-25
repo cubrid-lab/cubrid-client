@@ -9,8 +9,18 @@
  *
  * CUBRID 11.2 and later refuse `[` and `]` in any identifier, so the server
  * rejects such a name there; CUBRID 10.2 and 11.0 accept it.
+ *
+ * An empty name, or one with a NUL (`\0`) character, throws an `Error` instead of
+ * producing `[]` or an identifier with a NUL in it. The message never contains
+ * the name.
  */
 export function escapeIdentifier(name: string): string {
+  if (name === "") {
+    throw new Error("Identifier must not be empty.");
+  }
+  if (name.includes("\0")) {
+    throw new Error("Identifier must not contain a NUL (\\0) character.");
+  }
   if (name.includes("]")) {
     return `\`${name.replace(/`/g, "``")}\``;
   }

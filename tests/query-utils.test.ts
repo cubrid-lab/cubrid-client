@@ -9,9 +9,34 @@ test("escapeIdentifier wraps names in brackets", () => {
 });
 
 test("escapeIdentifier keeps brackets for every name without ]", () => {
-  for (const name of ["users", "a`b", 'a"b', "a?b", "a b", "a[b", "a\\b", ""]) {
+  for (const name of ["users", "a`b", 'a"b', "a?b", "a b", "a[b", "a\\b"]) {
     assert.equal(escapeIdentifier(name), `[${name}]`);
   }
+});
+
+test("escapeIdentifier refuses an empty name, which would become an empty identifier (#397)", () => {
+  assert.throws(() => escapeIdentifier(""), { message: "Identifier must not be empty." });
+});
+
+test("escapeIdentifier refuses a name with a NUL character, wherever it is, without echoing the name (#397)", () => {
+  for (const name of ["\0", "a\0", "\0b", "a\0b", "a]\0b"]) {
+    assert.throws(
+      () => escapeIdentifier(name),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.message, "Identifier must not contain a NUL (\\0) character.");
+        return true;
+      },
+      JSON.stringify(name),
+    );
+  }
+});
+
+test("buildWhere refuses an empty or NUL column name through escapeIdentifier (#397)", () => {
+  assert.throws(() => buildWhere({ "": 1 }), { message: "Identifier must not be empty." });
+  assert.throws(() => buildWhere({ "a\0": 1 }), {
+    message: "Identifier must not contain a NUL (\\0) character.",
+  });
 });
 
 test("escapeIdentifier quotes a name with ] in backticks, doubling its backticks", () => {

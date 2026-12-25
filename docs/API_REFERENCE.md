@@ -1293,6 +1293,11 @@ and 11.0 accept it. CUBRID 11.2 and later refuse `[` and `]` in every
 identifier, however it is quoted, with a [`QueryError`](#queryerror) (code
 `-493`), so such a column cannot exist there.
 
+An empty name, or a name that contains a NUL (`\0`) character, throws an `Error`
+(`Identifier must not be empty.` or `Identifier must not contain a NUL (\0)
+character.`). The message never contains the name. `buildWhere()` throws the same
+errors for such a key.
+
 `buildWhere()` returns a `WHERE` clause that matches every entry of `conditions`,
 joined with `AND`, and the values to pass with it. Each key is quoted with
 `escapeIdentifier()`. A `null` value becomes `IS NULL` and adds no value; any
