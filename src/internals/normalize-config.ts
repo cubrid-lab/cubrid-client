@@ -168,7 +168,7 @@ export function assertValidStreamOptions(options: StreamOptions | undefined): vo
   }
 }
 
-function assertValidPort(port: unknown): void {
+export function assertValidPort(port: unknown): void {
   if (
     port !== undefined &&
     !(typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535)
@@ -178,7 +178,7 @@ function assertValidPort(port: unknown): void {
 }
 
 /** 0 disables the limit, as `readTimeout` does; any other value must be a delay Node.js timers support. */
-function assertValidConnectionTimeout(connectionTimeout: unknown): void {
+export function assertValidConnectionTimeout(connectionTimeout: unknown): void {
   if (
     connectionTimeout !== undefined &&
     !(
