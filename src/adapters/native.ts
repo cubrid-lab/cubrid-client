@@ -170,6 +170,13 @@ function assertStreamWanted(cursor?: StreamCursor): void {
 }
 
 /**
+ * Damaged replies whose session was already dropped, and counted as an unknown
+ * outcome, where the reply was read. The same error passes through
+ * withQueryHandle() on its way up, which must not drop and count it again (#389).
+ */
+const sessionDiscardedFor = new WeakSet<object>();
+
+/**
  * Fatal so a CLOB that is not UTF-8 is refused, not silently given U+FFFD. With
  * charset "iso-8859-1" every byte is a character and nothing is refused.
  */
@@ -1863,6 +1870,7 @@ export class NativeCubridAdapter implements DriverAdapter {
           // session and count the outcome as unknown, whether this was the
           // deferred COMMIT or the ROLLBACK of a failed autocommit statement.
           await cas.discardSession(true);
+          sessionDiscardedFor.add(error);
         }
         if (type === EndTranType.COMMIT) {
           await this.dropSessionIfCommitLost(cas, error);
@@ -1955,7 +1963,9 @@ export class NativeCubridAdapter implements DriverAdapter {
       // A damaged reply may not have ended where its frame said, so another
       // request here could read stale bytes as its answer, or wait forever.
       // The server rolls back the session's work and frees its handles.
-      if (error instanceof MalformedReplyError) {
+      // A step inside `use` may have dropped the session already, as the deferred
+      // COMMIT does; discarding it again would count one failed request twice.
+      if (error instanceof MalformedReplyError && !sessionDiscardedFor.has(error)) {
         await cas.discardSession(true);
       }
       throw error;

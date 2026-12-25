@@ -16,11 +16,14 @@ import {
   type CubridErrorDetails,
   createClient,
   createPool,
+  NativeCubridAdapter,
   QueryError,
   ReadTimeoutError,
   SqlSyntaxError,
   TransactionError,
 } from "../src/index.js";
+import { normalizeConfig } from "../src/internals/normalize-config.js";
+import { SESSION_STATE, type SessionState } from "../src/internals/session-state.js";
 import { CASConnection } from "../src/protocol/connection.js";
 import { CASFunctionCode } from "../src/protocol/constants.js";
 import {
@@ -1124,6 +1127,31 @@ test("executePrepared: a deferred COMMIT reply too short to hold a response code
         assert.equal(cas.requests.length, 2);
       } finally {
         await client.close();
+      }
+    },
+  );
+});
+
+test("executePrepared: one damaged deferred COMMIT reply counts as one failed exchange and one unknown outcome (#389)", async () => {
+  // The damaged reply is detected in the COMMIT step, which drops the session and
+  // counts it. The same error then reaches the statement's cleanup, which must not
+  // count the session a second time.
+  await withCas(
+    [[PREPARE_ONE_MARKER, EXECUTE_ONE_ROW, NO_INSERT_ID, Buffer.alloc(0)]],
+    async (cas) => {
+      // createClient() normalizes the options (autocommit on, defaults filled in);
+      // the adapter is built from the same normalized options to read its counters.
+      const adapter = new NativeCubridAdapter(
+        normalizeConfig({ host: "127.0.0.1", port: cas.port, database: "testdb", user: "dba" }),
+      );
+      try {
+        assertOutcome(await failure(adapter.executePrepared(ONE_MARKER, [2])), true);
+
+        const state = (adapter as unknown as { [SESSION_STATE](): SessionState })[SESSION_STATE]();
+        assert.equal(state.failedExchanges, 1);
+        assert.equal(state.unknownOutcomes, 1);
+      } finally {
+        await adapter.close();
       }
     },
   );
