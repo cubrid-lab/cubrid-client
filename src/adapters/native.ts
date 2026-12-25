@@ -20,10 +20,12 @@ import { TransactionError } from "../errors/transaction-error.js";
 import { asBuffer, isBytes } from "../internals/bytes.js";
 import { type ErrorKind, isAbortReason, mapError, withOutcome } from "../internals/map-error.js";
 import {
+  assertValidConnectionTimeout,
   assertValidExecuteOptions,
   assertValidFetchSize,
   assertValidMaxLobBytes,
   assertValidMaxReplyBytes,
+  assertValidPort,
   assertValidQueryOptions,
   assertValidRetryCount,
   assertValidStreamOptions,
@@ -319,6 +321,8 @@ export class NativeCubridAdapter implements DriverAdapter {
 
   constructor(private readonly config: ClientConfig) {
     assertValidCredentials(config);
+    assertValidPort(config.port);
+    assertValidConnectionTimeout(config.connectionTimeout);
     assertValidRetryCount(config.maxConnectionRetryCount);
     assertValidMaxLobBytes(config.maxLobBytes);
     assertValidMaxReplyBytes(config.maxReplyBytes);

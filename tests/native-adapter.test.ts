@@ -569,6 +569,33 @@ test("NativeCubridAdapter connect creates CAS lazily if not set", async () => {
   );
 });
 
+test("NativeCubridAdapter checks port and connectionTimeout, which a direct caller does not normalize (#395)", () => {
+  for (const port of [0, 65536, 1.5, Number.NaN, "33000", null]) {
+    assert.throws(
+      () => new NativeCubridAdapter({ ...DEFAULT_CONFIG, port: port as number }),
+      { name: "RangeError", message: "port must be an integer between 1 and 65535." },
+      String(port),
+    );
+  }
+  for (const connectionTimeout of [-1, Number.NaN, Number.POSITIVE_INFINITY, 2147483648, null]) {
+    assert.throws(
+      () =>
+        new NativeCubridAdapter({
+          ...DEFAULT_CONFIG,
+          connectionTimeout: connectionTimeout as number,
+        }),
+      {
+        name: "RangeError",
+        message: "connectionTimeout must be between 0 and 2147483647 milliseconds.",
+      },
+      String(connectionTimeout),
+    );
+  }
+  for (const connectionTimeout of [undefined, 0, 2147483647]) {
+    assert.doesNotThrow(() => new NativeCubridAdapter({ ...DEFAULT_CONFIG, connectionTimeout }));
+  }
+});
+
 test("NativeCubridAdapter connect passes maxConnectionRetryCount to the CAS and keeps the cause", async () => {
   // The redirect target is closed, so each attempt reaches the broker once and fails.
   const redirect = REFUSED_PORT;

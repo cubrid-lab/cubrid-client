@@ -631,11 +631,11 @@ pass a URL such as `cubrid://dba@[::1]/demodb`.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `host` | `string` | *(required)* | Server hostname |
-| `port` | `number` | `33000` | Broker port |
+| `port` | `number` | `33000` | Broker port, an integer from 1 to 65535 |
 | `database` | `string` | *(required)* | Database name. At most 31 bytes in UTF-8, no NUL; see [Credential length](docs/CONNECTION.md#credential-length) |
 | `user` | `string` | *(required)* | Database user. At most 31 bytes in UTF-8, no NUL |
 | `password` | `string` | `""` | Password. At most 31 bytes in UTF-8, no NUL |
-| `connectionTimeout` | `number` | `10000` | Limit of each TCP connect (ms); `0` for the OS limit. See [Connection limits](docs/CONNECTION.md#connection-limits) |
+| `connectionTimeout` | `number` | `10000` | Limit of each TCP connect (ms), from 0 to 2147483647; `0` for the OS limit. See [Connection limits](docs/CONNECTION.md#connection-limits) |
 | `maxConnectionRetryCount` | `number` | `0` | Retries after a failed TCP connect to the broker (see [Connection retries](docs/CONNECTION.md#connection-retries)) |
 | `readTimeout` | `number` | — | Fail a query after this many ms with no activity from the server (see [Read timeout](docs/CONNECTION.md#read-timeout)). Unset means no timeout for queries; the connect handshake still gives up after 10 s |
 | `fetchSize` | `number` | `100` | Rows requested per FETCH. CUBRID 10.2 to 11.4 ignore it and send about 16 KiB per reply (see [`fetchSize`](docs/API_REFERENCE.md#clientoptions)) |

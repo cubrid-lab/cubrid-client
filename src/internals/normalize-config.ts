@@ -168,6 +168,32 @@ export function assertValidStreamOptions(options: StreamOptions | undefined): vo
   }
 }
 
+export function assertValidPort(port: unknown): void {
+  if (
+    port !== undefined &&
+    !(typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535)
+  ) {
+    throw new RangeError("port must be an integer between 1 and 65535.");
+  }
+}
+
+/** 0 disables the limit, as `readTimeout` does; any other value must be a delay Node.js timers support. */
+export function assertValidConnectionTimeout(connectionTimeout: unknown): void {
+  if (
+    connectionTimeout !== undefined &&
+    !(
+      typeof connectionTimeout === "number" &&
+      Number.isFinite(connectionTimeout) &&
+      connectionTimeout >= 0 &&
+      connectionTimeout <= MAX_READ_TIMEOUT
+    )
+  ) {
+    throw new RangeError(
+      `connectionTimeout must be between 0 and ${MAX_READ_TIMEOUT} milliseconds.`,
+    );
+  }
+}
+
 /** A value that quietly disabled the timeout would leave queries able to hang. */
 function assertValidReadTimeout(readTimeout: unknown): void {
   if (
@@ -258,6 +284,8 @@ export function normalizeConfig(options: ClientOptions): ClientConfig {
   const password = options.password ?? "";
 
   assertValidCredentials({ database: options.database, user: options.user, password });
+  assertValidPort(options.port);
+  assertValidConnectionTimeout(options.connectionTimeout);
   assertValidReadTimeout(readTimeout);
   assertValidRetryCount(options.maxConnectionRetryCount);
   assertValidMaxLobBytes(maxLobBytes);
