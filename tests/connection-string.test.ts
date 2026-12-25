@@ -119,6 +119,9 @@ test("parseConnectionString still decodes valid percent-encoding, including an e
 
 test("parseConnectionString ignores a slash in the query or fragment when it checks the path (#396)", () => {
   for (const suffix of ["?note=a/b", "#a/b"]) {
-    assert.equal(parseConnectionString(`cubrid://dba@localhost/demodb${suffix}`).database, "demodb");
+    assert.equal(
+      parseConnectionString(`cubrid://dba@localhost/demodb${suffix}`).database,
+      "demodb",
+    );
   }
 });
