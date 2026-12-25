@@ -97,6 +97,9 @@ for (const url of [
   "cubrid://dba:secret@localhost/demodb/extra/segment",
   "cubrid://dba:secret@localhost/demodb/extra",
   "cubrid://dba:secret@localhost/demodb/",
+  "cubrid://dba:secret@localhost/demodb/../other",
+  "cubrid://dba:secret@localhost/demodb/%2e%2E/other",
+  "cubrid://dba:secret@localhost/demodb/.",
 ]) {
   test(`parseConnectionString rejects extra path segments in ${url} (#396)`, () => {
     assert.throws(
@@ -112,4 +115,10 @@ test("parseConnectionString still decodes valid percent-encoding, including an e
   assert.equal(config.user, "d@ba");
   assert.equal(config.password, "p:w/d");
   assert.equal(config.database, "my/db");
+});
+
+test("parseConnectionString ignores a slash in the query or fragment when it checks the path (#396)", () => {
+  for (const suffix of ["?note=a/b", "#a/b"]) {
+    assert.equal(parseConnectionString(`cubrid://dba@localhost/demodb${suffix}`).database, "demodb");
+  }
 });

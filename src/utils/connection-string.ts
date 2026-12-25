@@ -42,7 +42,10 @@ export function parseConnectionString(url: string): ConnectionConfig {
   const rawDatabase = parsed.pathname.replace(/^\//, "");
 
   // An encoded slash (`%2F`) is still allowed inside the name; a literal one starts another segment.
-  if (rawDatabase.includes("/")) {
+  // `URL` has already resolved `.` and `..` segments, so `/db/../other` would arrive here as
+  // `/other`; the path as written shows the extra segment.
+  const writtenPath = /^[^:/?#]+:\/\/[^/?#]*\/([^?#]*)/.exec(url.trim())?.[1] ?? "";
+  if (rawDatabase.includes("/") || writtenPath.includes("/")) {
     throw new Error("Connection URL must contain only the database name in its path.");
   }
 
