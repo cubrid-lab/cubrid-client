@@ -620,6 +620,113 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
     }
   });
 
+  test("CALL and EVALUATE return their value, and a CALL is committed", async () => {
+    // add_user() is a built-in method, so no Java stored procedure is needed. It
+    // returns an object, which has no decoder, so the CALL returns no row.
+    const user = `CLIENT_${randomBytes(6).toString("hex").toUpperCase()}`;
+    const add = (n: number) => `CALL add_user('${user}_${n}', '') ON CLASS db_user`;
+    const runs: Array<(client: ReturnType<typeof createClient>) => Promise<unknown>> = [
+      (client) => client.query(add(0)),
+      (client) => client.queryPrepared(add(1)),
+      (client) => client.execute(add(2)),
+      async (client) => {
+        for await (const row of client.stream(add(3))) {
+          assert.fail(`unexpected row ${JSON.stringify(row)}`);
+        }
+      },
+    ];
+    const observer = createClient(TEST_CONFIG);
+    const kept = async () =>
+      (
+        await observer.query("SELECT name FROM db_user WHERE name LIKE ? ORDER BY name", [
+          `${user}%`,
+        ])
+      ).map((row) => row.name);
+
+    try {
+      for (const run of runs) {
+        const client = createClient(TEST_CONFIG);
+        try {
+          await run(client);
+        } finally {
+          await client.close();
+        }
+      }
+      assert.deepEqual(
+        await kept(),
+        runs.map((_, n) => `${user}_${n}`),
+      );
+
+      const undone = createClient(TEST_CONFIG);
+      try {
+        await undone.beginTransaction();
+        await undone.query(add(9));
+        await undone.rollback();
+      } finally {
+        await undone.close();
+      }
+      assert.equal((await kept()).length, runs.length);
+
+      const value = async (sql: string) =>
+        (await observer.query(sql, undefined, { rowMode: "array" }))[0];
+      assert.deepEqual(await value("EVALUATE 1 + 2"), [3]);
+      assert.deepEqual(await value("EVALUATE 'value'"), ["value"]);
+      assert.deepEqual(await value("CALL find_user('no_such_user') ON CLASS db_user"), [null]);
+      // The commit of a query() deletes a temporary LOB, so only these can read it.
+      assert.deepEqual(
+        await observer.queryPrepared("EVALUATE CHAR_TO_CLOB('text')", [], { rowMode: "array" }),
+        [["text"]],
+      );
+
+      // The server commits these before the value can be read, so there is no row.
+      await observer.query(`CREATE TABLE ${user} (a INT)`);
+      try {
+        const calls = ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"];
+        for (const [n, call] of calls.entries()) {
+          const client = createClient(TEST_CONFIG);
+          try {
+            const sql = (a: number) => `${call}; INSERT INTO ${user} VALUES (${a})`;
+            assert.deepEqual(await client.query(sql(2 * n)), []);
+            for await (const row of client.stream(sql(2 * n + 1))) {
+              assert.fail(`unexpected row ${JSON.stringify(row)}`);
+            }
+          } finally {
+            await client.close();
+          }
+        }
+        // A ROLLBACK in the text closes the value and undoes only what comes before it.
+        const client = createClient(TEST_CONFIG);
+        try {
+          const undone = `EVALUATE 7; INSERT INTO ${user} VALUES (9); ROLLBACK`;
+          assert.deepEqual(await client.query(undone), []);
+          assert.deepEqual(
+            await client.query(`${undone}; INSERT INTO ${user} VALUES (4); SELECT 5`),
+            [],
+          );
+        } finally {
+          await client.close();
+        }
+        assert.deepEqual(await observer.query(`SELECT a FROM ${user} ORDER BY a`), [
+          { a: 0 },
+          { a: 1 },
+          { a: 2 },
+          { a: 3 },
+          { a: 4 },
+        ]);
+      } finally {
+        await observer.query(`DROP TABLE ${user}`);
+      }
+    } finally {
+      try {
+        for (const name of await kept()) {
+          await observer.query(`DROP USER ${name}`);
+        }
+      } finally {
+        await observer.close();
+      }
+    }
+  });
+
   test("getServerVersion returns the server version and leaves a transaction's row to rollback()", async () => {
     const client = createClient(TEST_CONFIG);
 

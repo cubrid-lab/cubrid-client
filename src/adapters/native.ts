@@ -49,6 +49,7 @@ import {
   DEFAULT_MAX_LOB_BYTES,
   EndTranType,
   ISOLATION_LEVEL_CODES,
+  isCallStatement,
   LOB_READ_CHUNK_SIZE,
   LOB_WRITE_CHUNK_SIZE,
   StatementType,
@@ -88,6 +89,7 @@ import {
   plainInsertTarget,
   type RowShape,
   readQueryHandle,
+  readStatementType,
   setCell,
   setLobHandleSize,
   UnsupportedValueError,
@@ -788,6 +790,8 @@ export class NativeCubridAdapter implements DriverAdapter {
      * consumer left early: only its deferred END_TRAN follows.
      */
     let windowsDone: CASConnection | undefined;
+    /** The value of a CALL, which can write: handed over only once it is committed. */
+    let callRows: DecodedRow[] = [];
     try {
       await this.runStatement(
         sql,
@@ -802,6 +806,18 @@ export class NativeCubridAdapter implements DriverAdapter {
             if (binds && this.autoCommit) {
               windowsDone = cas;
             }
+          } else if (isCallStatement(result.statementType)) {
+            const { rows, columns } = await this.fetchCallValue(
+              cas,
+              result,
+              binds === undefined,
+              shape,
+            );
+            if (columns.some(mayHoldLob)) {
+              const generation = cas.connectionGeneration;
+              await this.loadLobs(cas, generation, rows, columns, binds === undefined, cursor);
+            }
+            callRows = rows;
           }
         },
         false,
@@ -809,6 +825,9 @@ export class NativeCubridAdapter implements DriverAdapter {
         false,
         shape,
       );
+      if (callRows.length > 0) {
+        await this.offerRows(cursor, callRows, false);
+      }
     } catch (error) {
       // As endReadTransaction() does for a literal stream: the rows are delivered
       // or no longer wanted and the statement only read, so a failed END_TRAN is
@@ -1393,14 +1412,17 @@ export class NativeCubridAdapter implements DriverAdapter {
   ): Promise<DecodedResult> {
     const read = async (
       cas: CASConnection,
-      result: PrepareAndExecuteResult<DecodedRow>,
+      reply: PrepareAndExecuteResult<DecodedRow>,
     ): Promise<DecodedResult> => {
+      let result = reply;
       // Any statement may generate a value that nobody reads, a SELECT too when it
       // calls a stored function that inserts, so a later execute() on this session
       // could not tell it from its own.
       this.forgetInsertId();
 
-      if (result.statementType !== StatementType.SELECT) {
+      if (isCallStatement(result.statementType)) {
+        result = await this.fetchCallValue(cas, result, binds === undefined, shape);
+      } else if (result.statementType !== StatementType.SELECT) {
         return { rows: [], columns: [] };
       }
 
@@ -1717,6 +1739,10 @@ export class NativeCubridAdapter implements DriverAdapter {
         await this.dropSessionIfCommitLost(cas, error);
       }
       if (deferCommit) {
+        // A CALL can have written before its FETCH or COMMIT failed.
+        const discard =
+          discardIfRollbackFails ||
+          (executeReply !== undefined && isCallStatement(readStatementType(executeReply)));
         const rolledBack = await this.endStatementTransaction(
           cas,
           EndTranType.ROLLBACK,
@@ -1727,11 +1753,7 @@ export class NativeCubridAdapter implements DriverAdapter {
           // Once COMMIT was sent the batch may have been committed whatever its reply
           // said. Before that, a ROLLBACK the server answered leaves nothing in doubt;
           // only a damaged reply does.
-          if (
-            discardIfRollbackFails &&
-            cas.isConnected &&
-            cas.connectionGeneration === generation
-          ) {
+          if (discard && cas.isConnected && cas.connectionGeneration === generation) {
             await cas.discardSession(commitSent || !(rollbackError instanceof CasReplyError));
           }
           return false;
@@ -1741,7 +1763,7 @@ export class NativeCubridAdapter implements DriverAdapter {
         // destroy() can leave none sent, or tear the session down before that
         // discard; nothing else counted the outcome then, and no session is left.
         if (
-          discardIfRollbackFails &&
+          discard &&
           commitSent &&
           error instanceof CasReplyError &&
           !rolledBack &&
@@ -2264,6 +2286,102 @@ export class NativeCubridAdapter implements DriverAdapter {
     }
   }
 
+  /**
+   * Reads the value of a CALL or EVALUATE, which the CAS sends only in reply to a
+   * FETCH, and returns the result with it.
+   *
+   * `commitsOnExecute` marks a statement sent with the autocommit flag. The CAS
+   * commits a CALL only when its value has been sent, so without this FETCH the
+   * work of the procedure would be rolled back with the session. If the server
+   * refuses the FETCH, the CALL is rolled back, so the error means it did nothing.
+   * A value of a type this driver cannot decode leaves the result without a row.
+   *
+   * In a text of several statements, such as `CALL ...; INSERT ...`, the reply to
+   * the statement can say that everything is committed already. The value is gone
+   * then, and a FETCH would fail with -1012 for work that is kept: no row either.
+   * A ROLLBACK in the text closes the value too, but the reply still says that a
+   * transaction is open. A FETCH would fail, or read the result of a later statement.
+   */
+  private async fetchCallValue(
+    cas: CASConnection,
+    result: PrepareAndExecuteResult<DecodedRow>,
+    commitsOnExecute: boolean,
+    shape: RowShape,
+  ): Promise<PrepareAndExecuteResult<DecodedRow>> {
+    const generation = cas.connectionGeneration;
+    const rows = [...result.rows];
+    const ownsTransaction = commitsOnExecute && this.autoCommit;
+    const rolledBack = result.resultInfos.some(
+      ({ statementType }) => statementType === StatementType.ROLLBACK_WORK,
+    );
+    let totalTupleCount = rolledBack ? rows.length : result.totalTupleCount;
+    if (ownsTransaction && cas.lastReplyOutOfTransaction) {
+      return { ...result, totalTupleCount: rows.length };
+    }
+    try {
+      await this.fetchRemaining(cas, { ...result, totalTupleCount }, rows, shape);
+    } catch (error) {
+      if (error instanceof UnsupportedValueError) {
+        // The CALL ran and the whole reply was read. Failing it now would tell the
+        // caller to run it again, so only the value is missing.
+        totalTupleCount = rows.length;
+      } else {
+        if (ownsTransaction) {
+          await this.dropSessionIfCommitLost(cas, error);
+        }
+        if (ownsTransaction && !(error instanceof MalformedReplyError)) {
+          await this.rollbackCall(cas, generation);
+        }
+        throw error;
+      }
+    }
+    // A session lost since the last reply still has the work to commit, so this asks
+    // for the reply and not for the session: the COMMIT then fails as it should.
+    if (ownsTransaction && !cas.lastReplyOutOfTransaction) {
+      const unknownAtCommit = cas.unknownOutcomes;
+      try {
+        await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
+      } catch (error) {
+        // A refused COMMIT can leave the CALL open, and the next autocommit
+        // statement on this session would commit it.
+        if (error instanceof CasReplyError) {
+          await this.rollbackCall(cas, generation, unknownAtCommit);
+        }
+        throw error;
+      }
+    }
+    return { ...result, rows, totalTupleCount };
+  }
+
+  /**
+   * Rolls back a failed autocommit CALL that is still open, or drops its session if
+   * the server refuses. `unknownAtCommit` is the count of unknown outcomes before a
+   * COMMIT that the server refused: from then on only an answered ROLLBACK says what
+   * became of the CALL, also when a destroy() leaves no session to roll back.
+   */
+  private async rollbackCall(
+    cas: CASConnection,
+    generation: number,
+    unknownAtCommit?: number,
+  ): Promise<void> {
+    if (cas.lastReplyOutOfTransaction) {
+      return;
+    }
+    const rolledBack = await this.endStatementTransaction(
+      cas,
+      EndTranType.ROLLBACK,
+      generation,
+    ).catch(async () => {
+      if (cas.isConnected && cas.connectionGeneration === generation) {
+        await cas.discardSession(unknownAtCommit !== undefined);
+      }
+      return false;
+    });
+    if (!rolledBack && cas.unknownOutcomes === unknownAtCommit) {
+      cas.recordUnknownOutcome();
+    }
+  }
+
   /** Sends one FETCH for the rows after the first `fetched`, and returns its rows. */
   private async fetchWindow(
     cas: CASConnection,
@@ -2286,6 +2404,7 @@ export class NativeCubridAdapter implements DriverAdapter {
       this.utcDates,
       this.charset,
       shape,
+      isCallStatement(result.statementType),
     );
 
     // Returning a partial result as success silently corrupts the query
@@ -2324,6 +2443,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     rows: DecodedRow[],
     columns: readonly ColumnMeta[],
     endsReadTransaction: boolean,
+    cursor?: StreamCursor,
   ): Promise<void> {
     const { cells, total } = this.measureLobs(rows, columns, "query");
     let replyDamaged = false;
@@ -2334,7 +2454,12 @@ export class NativeCubridAdapter implements DriverAdapter {
           row,
           index,
           name,
-          decodeLob(name, lob, await this.readLob(cas, generation, name, lob), this.charset),
+          decodeLob(
+            name,
+            lob,
+            await this.readLob(cas, generation, name, lob, cursor),
+            this.charset,
+          ),
         );
       }
     } catch (error) {
