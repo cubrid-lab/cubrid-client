@@ -279,12 +279,7 @@ async function runStatement<R>(
 }
 
 type CallbackTransactionState =
-  | "open"
-  | "completing"
-  | "committed"
-  | "rolledBack"
-  | "failed"
-  | "discarded";
+  "open" | "completing" | "committed" | "rolledBack" | "failed" | "discarded";
 
 const COMPLETED_MESSAGES: Record<Exclude<CallbackTransactionState, "open">, string> = {
   completing: "Transaction is already completing.",

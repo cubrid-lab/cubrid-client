@@ -84,14 +84,7 @@ export declare class ZonedDateTime {
 
 export type QueryResultRow = Record<string, unknown>;
 export type CollectionElement =
-  | string
-  | number
-  | bigint
-  | Date
-  | ZonedDateTime
-  | Buffer
-  | null
-  | CollectionElement[];
+  string | number | bigint | Date | ZonedDateTime | Buffer | null | CollectionElement[];
 export type CollectionValue = CollectionElement[];
 
 export interface ColumnInfo {

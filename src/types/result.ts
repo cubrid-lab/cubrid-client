@@ -5,14 +5,7 @@ export type QueryResultRow = Record<string, unknown>;
 
 /** One decoded SET, MULTISET or SEQUENCE element. */
 export type CollectionElement =
-  | string
-  | number
-  | bigint
-  | Date
-  | ZonedDateTime
-  | CubridBytes
-  | null
-  | CollectionElement[];
+  string | number | bigint | Date | ZonedDateTime | CubridBytes | null | CollectionElement[];
 
 /**
  * A decoded SET, MULTISET or SEQUENCE column value, in the order the server sent
