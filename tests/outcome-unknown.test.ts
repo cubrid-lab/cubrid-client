@@ -256,7 +256,10 @@ const PREPARE_TWO_MARKERS = hex(EXECUTE_ARRAY_FRAMES.prepareInsert);
 
 const STATEMENT = (marker: string): string => `INSERT INTO t (v) VALUES ('${marker}')`;
 
-function clientFor(port: number, options: { readTimeout?: number; maxReplyBytes?: number } = {}) {
+function clientFor(
+  port: number,
+  options: { readTimeout?: number; maxReplyBytes?: number; maxLobBytes?: number } = {},
+) {
   return createClient({
     host: "127.0.0.1",
     port,
@@ -1946,6 +1949,32 @@ test("call: a CALL that the same text rolled back is not fetched", async () => {
     assert.deepEqual(await db.query(CALL), []);
     assert.ok(!cas.requests[0]?.includes(FETCH));
     db.destroy();
+  });
+});
+
+test("call: LOB content that is refused after the commit does not undo the CALL", async () => {
+  const locator = Buffer.from("file:x\0");
+  const handle = Buffer.alloc(16);
+  handle.writeInt32BE(33, 0); // BLOB
+  handle.writeBigInt64BE(200n, 4);
+  handle.writeInt32BE(locator.length, 12);
+  const value = outTran(valueReply(23, Buffer.concat([handle, locator])));
+  await withCas([[inTran(callReply(24).both), value]], async (cas) => {
+    const db = clientFor(cas.port, { maxLobBytes: 100 });
+    assertOutcome(await failure(db.query(CALL)), false);
+    assert.ok(!cas.requests[0]?.includes(END_TRAN), "the server had committed the CALL");
+    await db.close();
+  });
+
+  // A prepared method reads the content first, so it can still roll the CALL back.
+  const { prepared, executed } = callReply(24);
+  const open = inTran(value.reply);
+  await withCas([[inTran(prepared), inTran(executed), open, OK, outTran(OK)]], async (cas) => {
+    const db = clientFor(cas.port, { maxLobBytes: 100 });
+    assertOutcome(await failure(db.queryPrepared(CALL, [])), false);
+    const sent = [PREPARE, EXECUTE, FETCH, CLOSE_REQ_HANDLE, END_TRAN];
+    assert.deepEqual(cas.requests[0], sent);
+    await db.close();
   });
 });
 

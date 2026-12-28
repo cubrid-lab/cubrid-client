@@ -191,10 +191,10 @@ Queries issued at the same time, for example with `Promise.all`, run one at a ti
 
 `CALL` and `EVALUATE` return one row with one column, the value. CUBRID gives that column an empty name, so read it with [`rowMode: "array"`](#array-rows-rowmode-array) or as `row[""]`. Outside a transaction the work of a `CALL` is committed before the promise resolves. If the value has a type the driver cannot decode, such as an object, the `CALL` still succeeds and returns no row.
 
-Two limits apply to `query()`, `queryResult()` and `stream()` outside a transaction. The [prepared methods](#querypreparedtsql-params-queryresultpreparedtsql-params-executepreparedsql-params) and a transaction have neither:
+Two limits apply to `query()`, `queryResult()` and `stream()` outside a transaction:
 
 - **Several statements in one string.** The commit covers a `CALL` that comes first. In `"CALL ...; INSERT ..."` the server commits both statements before the value can be read, so the result has no row. In a string such as `"INSERT ...; CALL ..."` the server leaves the work of both uncommitted, and it is lost when the connection closes. `execute()` commits it too. A `ROLLBACK` in the string, also one to a savepoint, leaves the result without a row, in a transaction too. Outside one, the work that it did not undo is committed.
-- **A temporary LOB.** The commit deletes the LOB of an `EVALUATE CHAR_TO_BLOB(...)` or `CHAR_TO_CLOB(...)` before its content can be read, so the call rejects with code `-1020` although the statement ran. A LOB stored in a table is not affected.
+- **A BLOB or CLOB value.** Its content is read after the commit. If that fails, for example because the content is over [`maxLobBytes`](#clientoptions) or a CLOB is not valid UTF-8, the call rejects, but the `CALL` is **not** rolled back: its work is committed, although `outcomeUnknown` can be `false`. Do not run it again because of such an error. For a temporary LOB, as from `EVALUATE CHAR_TO_BLOB(...)` or `CHAR_TO_CLOB(...)`, this always fails, with code `-1020`, because the commit deletes the LOB. The [prepared methods](#querypreparedtsql-params-queryresultpreparedtsql-params-executepreparedsql-params) read the content before they commit, so the `CALL` is rolled back when that fails. In a transaction nothing is committed before your `commit()`.
 
 BLOB columns return a complete `Buffer` and CLOB columns a complete `string`, loaded before the promise settles and bounded by [`maxLobBytes`](#clientoptions). See [BLOB and CLOB columns](TYPES.md#blob-and-clob-columns).
 
