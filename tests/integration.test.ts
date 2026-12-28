@@ -9143,6 +9143,100 @@ describe("Integration: zoned() keeps the instant of a Date (#281)", { skip: !ava
   });
 });
 
+// #385: the expected values here come from CUBRID, not from the driver or from
+// JavaScript date arithmetic. The server compares each stored value with a
+// literal of the same instant, and splits it into fields with its own functions.
+describe("Integration: temporal values against expectations that CUBRID evaluates (#385)", {
+  skip: !available,
+}, () => {
+  const TABLE = "cc_tz_385";
+  /** The same instants as a Date and as the UTC text of a CUBRID literal. */
+  const INSTANTS = [
+    { date: "2025-06-14T23:30:45.678Z", sql: "2025-06-14 23:30:45", ms: "678" },
+    // Los Angeles leaves daylight saving time between these two: both are 01:30 there.
+    { date: "2025-11-02T08:30:00.123Z", sql: "2025-11-02 08:30:00", ms: "123" },
+    { date: "2025-11-02T09:30:00.123Z", sql: "2025-11-02 09:30:00", ms: "123" },
+  ] as const;
+  const PATHS = ["literal", "prepared", "executeMany"] as const;
+  const PARTS = ["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"] as const;
+
+  for (const zone of ["UTC", "America/Los_Angeles"]) {
+    test(`zoned values stored and read back with session zone ${zone}`, async () => {
+      const adapter = new NativeCubridAdapter({ ...TEST_CONFIG, timezone: "utc" });
+      try {
+        await adapter.query(`DROP TABLE IF EXISTS ${TABLE}`);
+        await adapter.query(
+          `CREATE TABLE ${TABLE} (id INT, d DATE, t TIME, ts TIMESTAMP, dt DATETIME, ` +
+            "tstz TIMESTAMPTZ, tsltz TIMESTAMPLTZ, dttz DATETIMETZ, dtltz DATETIMELTZ)",
+        );
+        // In a transaction the broker keeps the session, and so its time zone.
+        await adapter.beginTransaction();
+        await adapter.query(`SET TIME ZONE '${zone}'`);
+        let id = 0;
+        for (const { date, sql, ms } of INSTANTS) {
+          for (const path of PATHS) {
+            id += 1;
+            const at = `${date} ${path}`;
+            const insert = `INSERT INTO ${TABLE} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+            const value = zoned(new Date(date));
+            const params = [id, value, value, value, value, value, value, value, value];
+            if (path === "literal") {
+              await adapter.query(insert, params);
+            } else if (path === "prepared") {
+              await adapter.executePrepared(insert, params);
+            } else {
+              await adapter.executeMany(insert, [params]);
+            }
+
+            const second = `TIMESTAMPTZ'${sql} +00:00'`;
+            const milli = `DATETIMETZ'${sql}.${ms} +00:00'`;
+            const stored = {
+              d: `DATE'${sql.slice(0, 10)}'`,
+              t: `TIME'${sql.slice(11)}'`,
+              ts: `CAST(${second} AS TIMESTAMP)`,
+              dt: `DATETIME'${sql}.${ms}'`,
+              tstz: second,
+              tsltz: second,
+              dttz: milli,
+              dtltz: milli,
+            };
+            const columns = Object.keys(stored) as (keyof typeof stored)[];
+            const [same] = await adapter.query(
+              `SELECT ${columns
+                .map((c) => `CASE WHEN ${c} = ${stored[c]} THEN 1 ELSE 0 END AS ${c}`)
+                .join(", ")} FROM ${TABLE} WHERE id = ${id}`,
+            );
+            assert.deepEqual(
+              columns.filter((c) => Number(same?.[c]) !== 1),
+              [],
+              `${at}: columns that CUBRID does not find equal to the literal`,
+            );
+
+            const zonedColumns = ["tstz", "tsltz", "dttz", "dtltz"] as const;
+            const [row] = await adapter.query(
+              `SELECT ${zonedColumns
+                .flatMap((c) => [c, ...PARTS.map((part) => `${part}(${c}) AS ${c}_${part}`)])
+                .join(", ")} FROM ${TABLE} WHERE id = ${id}`,
+            );
+            for (const c of zonedColumns) {
+              const z = row?.[c] as ZonedDateTime;
+              assert.deepEqual(
+                [z.year, z.month, z.day, z.hour, z.minute, z.second],
+                PARTS.map((part) => Number(row?.[`${c}_${part}`])),
+                `${at}: ${c} as read by the driver and as split by CUBRID`,
+              );
+            }
+          }
+        }
+      } finally {
+        await adapter.rollback().catch(() => undefined);
+        await adapter.query(`DROP TABLE IF EXISTS ${TABLE}`).catch(() => undefined);
+        await adapter.close();
+      }
+    });
+  }
+});
+
 describe("Integration: stream() in a transaction, and with typed binds (#307)", {
   skip: !available,
 }, () => {
