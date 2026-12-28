@@ -1875,7 +1875,7 @@ test("call: a value states its own type when its column has one too", async () =
 
 test("call: a refused COMMIT is rolled back, or its session is dropped", async () => {
   const before = [inTran(callReply(24).both), inTran(SEVEN), inTran(serverError(-10, "refused"))];
-  const next = [outTran(callReply(24).both), outTran(SEVEN)];
+  const next = [inTran(callReply(24).both), outTran(SEVEN)];
   const ends = (requests: number[] | undefined) =>
     requests?.filter((code) => code === END_TRAN).length;
 
@@ -1893,6 +1893,35 @@ test("call: a refused COMMIT is rolled back, or its session is dropped", async (
     await db.close();
   });
 });
+
+for (const [name, statementType] of [
+  ["CALL", 24],
+  ["EVALUATE", 14],
+] as const) {
+  test(`call: ${name} that the server has already committed is not fetched`, async () => {
+    // CUBRID answers `CALL ...; INSERT ...` like this, and refuses a FETCH after it.
+    const committed = outTran(callReply(statementType).both);
+    const refused = outTran(serverError(-1012, "closed"));
+    const run = {
+      query: (db: ReturnType<typeof clientFor>) => db.query(CALL),
+      stream: async (db: ReturnType<typeof clientFor>) => {
+        const rows: unknown[] = [];
+        for await (const row of db.stream(CALL)) {
+          rows.push(row);
+        }
+        return rows;
+      },
+    };
+    for (const call of Object.values(run)) {
+      await withCas([[committed, refused]], async (cas) => {
+        const db = clientFor(cas.port);
+        assert.deepEqual(await call(db), []);
+        assert.ok(!cas.requests[0]?.includes(FETCH));
+        await db.close();
+      });
+    }
+  });
+}
 
 test("call: destroy() between the value and its COMMIT is an error", async (t) => {
   await withCas([[inTran(callReply(24).both), inTran(SEVEN)]], async (cas) => {
@@ -1943,7 +1972,7 @@ test("call: a prepared stream yields the value only after its COMMIT", async () 
 test("call: a prepared CALL that cannot be rolled back does not keep its session", async () => {
   const { prepared, executed } = callReply(24);
   const refused = inTran(serverError(-10, "refused"));
-  const next = [outTran(callReply(24).both), outTran(SEVEN)];
+  const next = [inTran(callReply(24).both), outTran(SEVEN)];
   const run = {
     queryPrepared: (db: ReturnType<typeof clientFor>) => db.queryPrepared(CALL, []),
     "prepared stream": async (db: ReturnType<typeof clientFor>) => {

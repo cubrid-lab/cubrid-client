@@ -2297,6 +2297,10 @@ export class NativeCubridAdapter implements DriverAdapter {
    * work of the procedure would be rolled back with the session. If the server
    * refuses the FETCH, the CALL is rolled back, so the error means it did nothing.
    * A value of a type this driver cannot decode leaves the result without a row.
+   *
+   * In a text of several statements, such as `CALL ...; INSERT ...`, the reply to
+   * the statement can say that everything is committed already. The value is gone
+   * then, and a FETCH would fail with -1012 for work that is kept: no row either.
    */
   private async fetchCallValue(
     cas: CASConnection,
@@ -2308,6 +2312,9 @@ export class NativeCubridAdapter implements DriverAdapter {
     const rows = [...result.rows];
     const ownsTransaction = commitsOnExecute && this.autoCommit;
     let totalTupleCount = result.totalTupleCount;
+    if (ownsTransaction && cas.lastReplyOutOfTransaction) {
+      return { ...result, totalTupleCount: rows.length };
+    }
     try {
       await this.fetchRemaining(cas, result, rows, shape);
     } catch (error) {

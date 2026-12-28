@@ -672,6 +672,37 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
       assert.deepEqual(await value("EVALUATE 1 + 2"), [3]);
       assert.deepEqual(await value("EVALUATE 'value'"), ["value"]);
       assert.deepEqual(await value("CALL find_user('no_such_user') ON CLASS db_user"), [null]);
+      // The commit of a query() deletes a temporary LOB, so only these can read it.
+      assert.deepEqual(
+        await observer.queryPrepared("EVALUATE CHAR_TO_CLOB('text')", [], { rowMode: "array" }),
+        [["text"]],
+      );
+
+      // The server commits these before the value can be read, so there is no row.
+      await observer.query(`CREATE TABLE ${user} (a INT)`);
+      try {
+        const calls = ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"];
+        for (const [n, call] of calls.entries()) {
+          const client = createClient(TEST_CONFIG);
+          try {
+            const sql = (a: number) => `${call}; INSERT INTO ${user} VALUES (${a})`;
+            assert.deepEqual(await client.query(sql(2 * n)), []);
+            for await (const row of client.stream(sql(2 * n + 1))) {
+              assert.fail(`unexpected row ${JSON.stringify(row)}`);
+            }
+          } finally {
+            await client.close();
+          }
+        }
+        assert.deepEqual(await observer.query(`SELECT a FROM ${user} ORDER BY a`), [
+          { a: 0 },
+          { a: 1 },
+          { a: 2 },
+          { a: 3 },
+        ]);
+      } finally {
+        await observer.query(`DROP TABLE ${user}`);
+      }
     } finally {
       try {
         for (const name of await kept()) {
