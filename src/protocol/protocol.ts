@@ -467,10 +467,10 @@ export function readQueryHandle(data: Buffer): number | null {
 }
 
 /**
- * Read the statement type from a PREPARE response without decoding the rest of
- * it. It follows the query handle and the result cache lifetime.
+ * Read the statement type from a PREPARE or PREPARE_AND_EXECUTE response without
+ * decoding the rest of it. It follows the query handle and the result cache lifetime.
  */
-export function readPreparedStatementType(data: Buffer): StatementType {
+export function readStatementType(data: Buffer): StatementType {
   return data[2 * SIZE_INT] as StatementType;
 }
 

@@ -88,8 +88,8 @@ import {
   parseSimpleResponse,
   plainInsertTarget,
   type RowShape,
-  readPreparedStatementType,
   readQueryHandle,
+  readStatementType,
   setCell,
   setLobHandleSize,
   UnsupportedValueError,
@@ -1742,9 +1742,7 @@ export class NativeCubridAdapter implements DriverAdapter {
         // A CALL can have written before its FETCH or COMMIT failed.
         const discard =
           discardIfRollbackFails ||
-          (prepared &&
-            executeReply !== undefined &&
-            isCallStatement(readPreparedStatementType(executeReply)));
+          (executeReply !== undefined && isCallStatement(readStatementType(executeReply)));
         const rolledBack = await this.endStatementTransaction(
           cas,
           EndTranType.ROLLBACK,

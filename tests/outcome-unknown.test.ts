@@ -1923,6 +1923,18 @@ for (const [name, statementType] of [
   });
 }
 
+test("call: execute() of a CALL that cannot be ended does not keep its session", async () => {
+  const refused = inTran(serverError(-10, "refused"));
+  const first = [inTran(callReply(24).both), refused, inTran(OK), refused]; // COMMIT, CLOSE_REQ, ROLLBACK
+  await withCas([first, [inTran(callReply(24).both), outTran(SEVEN)]], async (cas) => {
+    const db = clientFor(cas.port);
+    assertOutcome(await failure(db.execute(CALL)), true);
+    assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
+    assert.equal(cas.requests.length, 2, "the next statement ran on the open transaction");
+    await db.close();
+  });
+});
+
 test("call: destroy() between the value and its COMMIT is an error", async (t) => {
   await withCas([[inTran(callReply(24).both), inTran(SEVEN)]], async (cas) => {
     const db = clientFor(cas.port);
