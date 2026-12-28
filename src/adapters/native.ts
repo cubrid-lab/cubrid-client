@@ -802,7 +802,14 @@ export class NativeCubridAdapter implements DriverAdapter {
 
           if (result.statementType === StatementType.SELECT) {
             // A prepared statement's autocommit transaction is ended by runOnSession().
-            await this.streamWindows(cursor, cas, result, fetchSize, shape, binds === undefined);
+            await this.streamWindows(
+              cursor,
+              cas,
+              result,
+              fetchSize,
+              shape,
+              binds === undefined && result.resultInfos.length < 2,
+            );
             if (binds && this.autoCommit) {
               windowsDone = cas;
             }
@@ -1341,7 +1348,8 @@ export class NativeCubridAdapter implements DriverAdapter {
    * its handle earlier does not end that transaction: on CUBRID 10.2 to 11.4 the
    * session keeps its table lock, and its CAS, until the next statement. So a stream
    * that stops early commits. It changed nothing unless the SQL text did, and an
-   * autocommit statement that ran is committed anyway.
+   * autocommit statement that ran is committed anyway. For a text of several
+   * statements runStatement() commits, so that a failed COMMIT reaches the consumer.
    */
   private async streamWindows(
     cursor: StreamCursor,
@@ -1428,6 +1436,11 @@ export class NativeCubridAdapter implements DriverAdapter {
 
       const allRows = [...result.rows];
       const generation = cas.connectionGeneration;
+      // runStatement() ends the transaction of a prepared statement and of a text of
+      // several statements. fetchCallValue() has already ended that of a CALL.
+      const endsReadTransaction =
+        binds === undefined &&
+        (result.resultInfos.length < 2 || isCallStatement(result.statementType));
 
       if (result.totalTupleCount > allRows.length) {
         try {
@@ -1436,9 +1449,8 @@ export class NativeCubridAdapter implements DriverAdapter {
           // An autocommit SELECT stays IN_TRAN until its last row is fetched, so
           // a FETCH that fails partway leaves the session holding the table lock,
           // and its CAS, until the next statement (#214). Ending it here keeps the
-          // caller's error. A prepared statement is rolled back by runStatement(),
-          // and nothing may follow a damaged reply: its session is dropped.
-          if (binds === undefined && !(error instanceof MalformedReplyError)) {
+          // caller's error. Nothing may follow a damaged reply: its session is dropped.
+          if (endsReadTransaction && !(error instanceof MalformedReplyError)) {
             await this.endReadTransaction(cas, generation);
           }
           throw error;
@@ -1446,9 +1458,7 @@ export class NativeCubridAdapter implements DriverAdapter {
       }
 
       if (result.columns.some(mayHoldLob)) {
-        // A prepared statement's transaction belongs to runStatement(), which
-        // commits it only once everything succeeded.
-        await this.loadLobs(cas, generation, allRows, result.columns, binds === undefined);
+        await this.loadLobs(cas, generation, allRows, result.columns, endsReadTransaction);
       }
 
       // The rows have the shape `shape` asked parsing for.
@@ -1596,6 +1606,11 @@ export class NativeCubridAdapter implements DriverAdapter {
    * like any other, so it can never outlive its session or be reused. Prepared
    * statements always end by END_TRAN in autocommit mode, so a failed PREPARE,
    * which leaves the session in a transaction, is rolled back.
+   *
+   * The CAS can leave the transaction of an autocommit text of several statements
+   * open, for example after `INSERT ...; SELECT 1` or `SELECT 1; INSERT ...`, also
+   * once the last row was fetched. It is committed after `use`, or rolled back if
+   * `use` failed. Other statements send nothing more: the server committed them.
    */
   private async runStatement<R>(
     sql: string,
@@ -1621,7 +1636,20 @@ export class NativeCubridAdapter implements DriverAdapter {
         const result = binds
           ? await this.executeHandle(cas, reply, binds, generation, generatedKeys, shape)
           : parsePrepareAndExecute(reply, cas.protoVersion, this.utcDates, this.charset, shape);
-        return use(cas, result, generation);
+        if (binds || commitAfter || !this.autoCommit || result.resultInfos.length < 2) {
+          return use(cas, result, generation);
+        }
+        let value: R;
+        try {
+          value = await use(cas, result, generation);
+        } catch (error) {
+          if (!(error instanceof MalformedReplyError)) {
+            await this.rollbackLeftOpen(cas, generation);
+          }
+          throw error;
+        }
+        await this.commitLeftOpen(cas, generation);
+        return value;
       },
       false,
       generatedKeys,
@@ -2330,36 +2358,47 @@ export class NativeCubridAdapter implements DriverAdapter {
           await this.dropSessionIfCommitLost(cas, error);
         }
         if (ownsTransaction && !(error instanceof MalformedReplyError)) {
-          await this.rollbackCall(cas, generation);
+          await this.rollbackLeftOpen(cas, generation);
         }
         throw error;
       }
     }
-    // A session lost since the last reply still has the work to commit, so this asks
-    // for the reply and not for the session: the COMMIT then fails as it should.
-    if (ownsTransaction && !cas.lastReplyOutOfTransaction) {
-      const unknownAtCommit = cas.unknownOutcomes;
-      try {
-        await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
-      } catch (error) {
-        // A refused COMMIT can leave the CALL open, and the next autocommit
-        // statement on this session would commit it.
-        if (error instanceof CasReplyError) {
-          await this.rollbackCall(cas, generation, unknownAtCommit);
-        }
-        throw error;
-      }
+    if (ownsTransaction) {
+      await this.commitLeftOpen(cas, generation);
     }
     return { ...result, rows, totalTupleCount };
   }
 
   /**
-   * Rolls back a failed autocommit CALL that is still open, or drops its session if
+   * Commits a statement or text that was sent with the autocommit flag, if the
+   * server still reports an open transaction.
+   */
+  private async commitLeftOpen(cas: CASConnection, generation: number): Promise<void> {
+    // A session lost since the last reply still has the work to commit, so this asks
+    // for the reply and not for the session: the COMMIT then fails as it should.
+    if (cas.lastReplyOutOfTransaction) {
+      return;
+    }
+    const unknownAtCommit = cas.unknownOutcomes;
+    try {
+      await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
+    } catch (error) {
+      // A refused COMMIT can leave the work open, and the next autocommit
+      // statement on this session would commit it.
+      if (error instanceof CasReplyError) {
+        await this.rollbackLeftOpen(cas, generation, unknownAtCommit);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Rolls back failed autocommit work that is still open, or drops its session if
    * the server refuses. `unknownAtCommit` is the count of unknown outcomes before a
    * COMMIT that the server refused: from then on only an answered ROLLBACK says what
-   * became of the CALL, also when a destroy() leaves no session to roll back.
+   * became of the work, also when a destroy() leaves no session to roll back.
    */
-  private async rollbackCall(
+  private async rollbackLeftOpen(
     cas: CASConnection,
     generation: number,
     unknownAtCommit?: number,

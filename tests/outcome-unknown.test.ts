@@ -90,6 +90,8 @@ interface FakeCas {
   port: number;
   /** Function codes of the requests each connection received, in order. */
   requests: number[][];
+  /** What each END_TRAN asked for, over every connection: 1 is COMMIT, 2 ROLLBACK. */
+  endTypes: number[];
   /** How often `text` reached the server, over every connection. */
   sent: (text: string) => number;
   /** Resolves once `count` requests have arrived over every connection. */
@@ -118,6 +120,7 @@ function openDatabaseFrame(): Buffer {
  */
 async function fakeCas(scripts: Step[][]): Promise<FakeCas> {
   const requests: number[][] = [];
+  const endTypes: number[] = [];
   const bytes: Buffer[] = [];
   const sockets: NetSocket[] = [];
   const waiters: Array<{ count: number; resolve: () => void }> = [];
@@ -142,6 +145,9 @@ async function fakeCas(scripts: Step[][]): Promise<FakeCas> {
           while (pending.length >= 8 && pending.length >= 8 + pending.readInt32BE(0)) {
             const size = 8 + pending.readInt32BE(0);
             const functionCode = pending[8] ?? -1;
+            if (functionCode === END_TRAN) {
+              endTypes.push(pending[13] ?? -1); // after the size of the argument
+            }
             pending = pending.subarray(size);
             const index = received.push(functionCode) - 1;
             for (const waiter of [...waiters]) {
@@ -163,6 +169,7 @@ async function fakeCas(scripts: Step[][]): Promise<FakeCas> {
   return {
     port: typeof address === "object" && address ? address.port : 0,
     requests,
+    endTypes,
     sent: (text) => {
       const all = Buffer.concat(bytes);
       const needle = Buffer.from(text);
@@ -2161,6 +2168,130 @@ for (const [name, script] of [
       const db = clientFor(cas.port);
       assertOutcome(await failure(db.query(CALL)), true);
       assert.equal(cas.sent(CALL), 1);
+      await db.close();
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Several statements in one string: the CAS can leave their transaction open
+// ---------------------------------------------------------------------------
+
+const SELECT_TYPE = 21;
+const INSERT_TYPE = 20;
+const TEXT = "SELECT v FROM t; INSERT INTO t VALUES (1)";
+/** `SELECT ...; INSERT ...`: one row to fetch. */
+const selectFirst = inTran(callReply(SELECT_TYPE, 0, [INSERT_TYPE]).both);
+/** `INSERT ...; SELECT ...`: only the first result is read, and it has no rows. */
+const insertFirst = inTran(callReply(INSERT_TYPE, 0, [SELECT_TYPE]).both);
+
+const textRuns = {
+  query: (db: ReturnType<typeof clientFor>) => db.query(TEXT),
+  stream: async (db: ReturnType<typeof clientFor>) => {
+    const rows: unknown[] = [];
+    for await (const row of db.stream(TEXT)) {
+      rows.push(row);
+    }
+    return rows;
+  },
+  "stream left at its last row": async (db: ReturnType<typeof clientFor>) => {
+    for await (const row of db.stream(TEXT)) {
+      return [row];
+    }
+    return [];
+  },
+};
+const withoutReleases = (requests: number[] | undefined) =>
+  requests?.filter((code) => code !== 32 && code !== CLOSE_REQ_HANDLE);
+
+for (const [name, run] of Object.entries(textRuns)) {
+  test(`text: ${name} commits what the server left open, once the rows are read`, async () => {
+    await withCas([[selectFirst, inTran(SEVEN), outTran(OK)]], async (cas) => {
+      const db = clientFor(cas.port);
+      assert.deepEqual(await run(db), [{ v: 7 }]);
+      assert.deepEqual(withoutReleases(cas.requests[0]), [PREPARE_AND_EXECUTE, FETCH, END_TRAN]);
+      assert.deepEqual(cas.endTypes, [1]);
+      await db.close();
+    });
+    await withCas([[insertFirst, outTran(OK)]], async (cas) => {
+      const db = clientFor(cas.port);
+      assert.deepEqual(await run(db), []);
+      assert.deepEqual(withoutReleases(cas.requests[0]), [PREPARE_AND_EXECUTE, END_TRAN]);
+      await db.close();
+    });
+  });
+
+  test(`text: ${name} rejects when the COMMIT fails, and never sends the text again`, async () => {
+    const refused = inTran(serverError(-10, "refused"));
+    const before = [selectFirst, inTran(SEVEN)];
+    const single = [inTran(callReply(SELECT_TYPE).both), outTran(SEVEN)];
+    for (const [replies, unknown] of [
+      [[refused, outTran(OK)], false], // the ROLLBACK is answered
+      [[refused, refused], true],
+      [[CLOSE], true],
+      [[inTran(serverError(-199, "server lost"))], true],
+    ] as const) {
+      await withCas([[...before, ...replies], single], async (cas) => {
+        const db = clientFor(cas.port);
+        assertOutcome(await failure(run(db)), unknown);
+        assert.equal(cas.sent(TEXT), 1);
+        assert.equal(withoutReleases(cas.requests[0])?.[2], END_TRAN);
+        if (unknown) {
+          assert.deepEqual(await db.query("SELECT v FROM t"), [{ v: 7 }]);
+          assert.equal(cas.requests.length, 2, "the next statement ran on the open transaction");
+        }
+        await db.close();
+      });
+    }
+  });
+
+  test(`text: ${name} leaves a transaction of the caller alone`, async () => {
+    await withCas([[selectFirst, inTran(SEVEN)]], async (cas) => {
+      const db = clientFor(cas.port);
+      await db.beginTransaction();
+      assert.deepEqual(await run(db), [{ v: 7 }]);
+      assert.deepEqual(withoutReleases(cas.requests[0]), [PREPARE_AND_EXECUTE, FETCH]);
+      db.destroy();
+    });
+  });
+
+  test(`text: ${name} of one SELECT sends no COMMIT`, async () => {
+    const script = [inTran(callReply(SELECT_TYPE).both), outTran(SEVEN)];
+    await withCas([script], async (cas) => {
+      const db = clientFor(cas.port);
+      assert.deepEqual(await run(db), [{ v: 7 }]);
+      assert.deepEqual(withoutReleases(cas.requests[0]), [PREPARE_AND_EXECUTE, FETCH]);
+      await db.close();
+    });
+  });
+}
+
+for (const name of ["query", "stream"] as const) {
+  test(`text: ${name}() rolls back when the rows cannot be read`, async () => {
+    const refused = inTran(serverError(-1012, "closed"));
+    await withCas([[selectFirst, refused, outTran(OK)]], async (cas) => {
+      const db = clientFor(cas.port);
+      assertOutcome(await failure(textRuns[name](db)), false);
+      assert.deepEqual(withoutReleases(cas.requests[0]), [PREPARE_AND_EXECUTE, FETCH, END_TRAN]);
+      assert.deepEqual(cas.endTypes, [2]);
+      await db.close();
+    });
+  });
+
+  test(`text: ${name}() reports a refused COMMIT after it read LOB content`, async () => {
+    const locator = Buffer.from("file:x\0");
+    const handle = Buffer.alloc(16);
+    handle.writeInt32BE(33, 0); // BLOB
+    handle.writeBigInt64BE(1n, 4);
+    handle.writeInt32BE(locator.length, 12);
+    const lob = inTran(valueReply(23, Buffer.concat([handle, locator])));
+    const chunk = inTran(Buffer.from([0, 0, 0, 1, 0x61]));
+    const refused = inTran(serverError(-10, "refused"));
+    await withCas([[selectFirst, lob, chunk, refused, outTran(OK)]], async (cas) => {
+      const db = clientFor(cas.port);
+      assertOutcome(await failure(textRuns[name](db)), false);
+      const sent = [PREPARE_AND_EXECUTE, FETCH, LOB_READ, END_TRAN, END_TRAN];
+      assert.deepEqual(withoutReleases(cas.requests[0]), sent);
       await db.close();
     });
   });
