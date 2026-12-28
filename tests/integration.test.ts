@@ -778,12 +778,24 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
         await client.query(`${insert}; SELECT 1`);
         await client.rollback();
         assert.equal(await added(), 0);
+
+        // The value cannot be decoded, so the string is undone, not left to the next commit.
+        for (const value of ["c FROM db_user c LIMIT 1", "DATETIME'0000-00-00 00:00:00'"]) {
+          for (const run of runs) {
+            await assert.rejects(run(client, `SELECT ${value}; ${insert}`), QueryError);
+            await client.query("SELECT 1");
+            assert.equal(await added(), 0, value);
+          }
+        }
       } finally {
         await client.close();
       }
     } finally {
-      await observer.query(`DROP TABLE IF EXISTS ${table}`);
-      await observer.close();
+      try {
+        await observer.query(`DROP TABLE IF EXISTS ${table}`);
+      } finally {
+        await observer.close();
+      }
     }
   });
 
