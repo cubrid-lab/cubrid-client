@@ -17,6 +17,7 @@ ADRs preserve **why** a consequential technical or release decision was made, th
 | [0009](0009-unobserved-statement-failures-roll-back.md) | A failed statement nothing observed rolls a transaction back, whenever it failed | Proposed |
 | [0010](0010-utc-temporal-default-in-2-0.md) | Read plain date and time values as UTC by default in 2.0; keep `"local"` for all of 1.x | Proposed (2.0 planning; no 1.x change) |
 | [0011](0011-v2-binding-option-and-driver-subpath.md) | Choose literal or prepared binding with one `binding` option instead of `*Prepared` methods, offer prepared streaming through it, and move the driver SPI to `cubrid-client/driver` in 2.0 | Rejected in part (2026-12-07): the `*Prepared` methods stay, the SPI does not move, no 2.0 now; prepared streaming shipped in 1.5.0 |
+| [0012](0012-node-24-minimum-and-release-order-of-2-0.md) | Require Node.js 24 in 2.0, start when drizzle-orm 1.0 is stable, and release 2.0 before drizzle-cubrid 2.0 | Proposed (2.0 planning; no 1.x change) |
 
 The Node.js driver already has an established release process; these proposals record the rules without changing it.
 

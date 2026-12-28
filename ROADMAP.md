@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated 2026-12-18. This roadmap covers the TypeScript/Node.js
-`cubrid-client` package.
+Updated 2026-12-28 (2.0 plan); the other sections are from 2026-12-18. This
+roadmap covers the TypeScript/Node.js `cubrid-client` package.
 
 ## Current release
 
@@ -78,20 +78,28 @@ On 2026-12-07 no 2.0 was planned
 the `*Prepared` methods stay and the driver interface does not move to a
 `cubrid-client/driver` subpath. On 2026-12-18 the maintainer asked to plan a
 2.0 together with drizzle-cubrid 2.0. The scope is open in
-[#390](https://github.com/cubrid-lab/cubrid-client/issues/390) and nothing
-below is decided until its ADR is:
+[#390](https://github.com/cubrid-lab/cubrid-client/issues/390). The proposed
+scope is below; each part is decided only when its ADR is **Accepted**:
 
-- **Node.js minimum 24.** Node 18 reached end of life on 2025-04-30 and Node 20
-  on 2026-04-30; Node 22 reaches it on 2027-04-30. Needs a new ADR; every 1.x
-  release keeps `>=18` ([ADR 0006](docs/adr/0006-node-18-support-through-1x.md)).
-- **UTC temporal default** ([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md),
-  [#250](https://github.com/cubrid-lab/cubrid-client/issues/250)).
+| Breaking change in 2.0 | Record | Status |
+| --- | --- | --- |
+| Node.js minimum 24 (`engines.node >=24`). Node 18 reached end of life on 2025-04-30 and Node 20 on 2026-04-30; Node 22 reaches it on 2027-04-30. Every 1.x release keeps `>=18` ([ADR 0006](docs/adr/0006-node-18-support-through-1x.md)). | [ADR 0012](docs/adr/0012-node-24-minimum-and-release-order-of-2-0.md) | Proposed |
+| DATE, TIME, TIMESTAMP and DATETIME are read as UTC by default; `timezone: "local"` keeps the 1.x reading ([#250](https://github.com/cubrid-lab/cubrid-client/issues/250)). | [ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md) | Proposed |
 
-**Timing.** drizzle-cubrid starts its 2.0 when drizzle-orm 1.0 is stable
-([drizzle-cubrid#342](https://github.com/cubrid-lab/drizzle-cubrid/issues/342)).
-cubrid-client 2.0 is released first, so that drizzle-cubrid 2.0 can declare
-`cubrid-client ^2`, and both ship with one migration guide. The
-[2.0 API design](docs/design/v2-api.md) and the
+Any other breaking change needs its own ADR first.
+
+**Timing and order** (proposed in [ADR 0012](docs/adr/0012-node-24-minimum-and-release-order-of-2-0.md)):
+
+1. A 1.x release note announces both changes before 2.0.0 is published. No
+   release note up to 1.7.3 does.
+2. The work starts when drizzle-orm 1.0 is stable. On 2026-12-28 npm `latest`
+   was 0.45.4 and the newest candidate `1.0.0-rc.6`.
+3. cubrid-client 2.0 is released first.
+4. drizzle-cubrid 2.0 follows and declares `cubrid-client ^2`
+   ([drizzle-cubrid#342](https://github.com/cubrid-lab/drizzle-cubrid/issues/342)).
+   One migration guide covers both.
+
+The [2.0 API design](docs/design/v2-api.md) and the
 [interface review](docs/V2_INTERFACE_REVIEW.md) are kept as records.
 
 ## Requirements for every release
