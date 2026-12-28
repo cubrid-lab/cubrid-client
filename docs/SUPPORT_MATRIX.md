@@ -186,6 +186,16 @@ check casts two TIMESTAMPTZ literals to TIMESTAMP in an `America/Los_Angeles`
 session; it stores no value. These tests compare with values computed from their
 fixtures.
 
+The expectations of one more group of tests come from CUBRID itself
+([#385](https://github.com/cubrid-lab/cubrid-client/issues/385)). `zoned()` values are
+written on the literal path, the prepared path and `executeMany()` in `UTC` and
+`America/Los_Angeles` sessions, for a summer instant and for the two instants that
+are both 01:30 when daylight saving time ends in Los Angeles. The server compares
+each stored column with a literal of the same instant, and splits the zone-aware
+columns into fields that must match what the driver read. On 2026-12-28 both tests
+passed on CUBRID 10.2.19.9052, 11.0.17.0452, 11.2.9.0866 and 11.4.7.1995, with Node
+22.24.0.
+
 Identifier quoting by `escapeIdentifier()` and `buildWhere()` is asserted against
 local `cubrid/cubrid` 10.2 and 11.4 containers in both `no_backslash_escapes`
 modes ([#259](https://github.com/cubrid-lab/cubrid-client/issues/259)). Names with a
