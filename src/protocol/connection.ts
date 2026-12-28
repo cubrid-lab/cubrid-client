@@ -885,14 +885,9 @@ export class CASConnection {
     return this._outOfTransactionReplies;
   }
 
-  /** Whether the last reply of a live session said that a transaction is open. */
-  get isInTransaction(): boolean {
-    return this.connected && !this._outOfTransaction;
-  }
-
   /**
-   * Whether the last reply said that no transaction is open. Unlike
-   * !isInTransaction it stays false when the session was lost inside one.
+   * Whether the last reply said that no transaction is open. It stays false when
+   * the session was lost inside one.
    */
   get lastReplyOutOfTransaction(): boolean {
     return this._outOfTransaction;
