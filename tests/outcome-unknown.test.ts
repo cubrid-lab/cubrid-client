@@ -1786,8 +1786,11 @@ const CLOSE_REQ_HANDLE = 6;
 const END_TRAN = 1;
 const CALL = "CALL add_row(7)";
 
-/** The replies to a CALL: handle 1, one column without a type, one tuple, no rows. */
-function callReply(statementType: number, columnType = 0) {
+/**
+ * The replies to a CALL: handle 1, one column without a type, one tuple, no rows.
+ * `later` holds the types of the statements after it in the same text.
+ */
+function callReply(statementType: number, columnType = 0, later: number[] = []) {
   const int = (value: number): Buffer => {
     const out = Buffer.alloc(4);
     out.writeInt32BE(value, 0);
@@ -1814,10 +1817,10 @@ function callReply(statementType: number, columnType = 0) {
   const executed = Buffer.concat([
     int(1), // total tuple count
     Buffer.from([0]), // cache reusable
-    int(1), // result count
-    Buffer.from([statementType]),
-    int(1),
-    Buffer.alloc(16),
+    int(1 + later.length), // result count
+    ...[statementType, ...later].map((type) =>
+      Buffer.concat([Buffer.from([type]), int(1), Buffer.alloc(16)]),
+    ),
     Buffer.alloc(5), // includes_column_info and shard_id
   ]);
   return { prepared, executed, both: Buffer.concat([prepared, executed]) };
@@ -1922,6 +1925,29 @@ for (const [name, statementType] of [
     }
   });
 }
+
+test("call: a CALL that the same text rolled back is not fetched", async () => {
+  // CUBRID answers `CALL ...; ROLLBACK` like this. A FETCH after it can read the
+  // result of a later statement, as SEVEN stands for here.
+  const reply = inTran(callReply(24, 0, [16]).both);
+  await withCas([[reply, outTran(OK), OK, reply, outTran(OK)]], async (cas) => {
+    const db = clientFor(cas.port);
+    assert.deepEqual(await db.query(CALL), []);
+    for await (const row of db.stream(CALL)) {
+      assert.fail(`unexpected row ${JSON.stringify(row)}`);
+    }
+    const sent = cas.requests[0]?.filter((code) => code !== 32 && code !== CLOSE_REQ_HANDLE);
+    assert.deepEqual(sent, [PREPARE_AND_EXECUTE, END_TRAN, PREPARE_AND_EXECUTE, END_TRAN]);
+    await db.close();
+  });
+  await withCas([[reply, inTran(SEVEN)]], async (cas) => {
+    const db = clientFor(cas.port);
+    await db.beginTransaction();
+    assert.deepEqual(await db.query(CALL), []);
+    assert.ok(!cas.requests[0]?.includes(FETCH));
+    db.destroy();
+  });
+});
 
 test("call: execute() of a CALL that cannot be ended does not keep its session", async () => {
   const refused = inTran(serverError(-10, "refused"));

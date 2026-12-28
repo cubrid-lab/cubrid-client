@@ -694,11 +694,24 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
             await client.close();
           }
         }
+        // A ROLLBACK in the text closes the value and undoes only what comes before it.
+        const client = createClient(TEST_CONFIG);
+        try {
+          const undone = `EVALUATE 7; INSERT INTO ${user} VALUES (9); ROLLBACK`;
+          assert.deepEqual(await client.query(undone), []);
+          assert.deepEqual(
+            await client.query(`${undone}; INSERT INTO ${user} VALUES (4); SELECT 5`),
+            [],
+          );
+        } finally {
+          await client.close();
+        }
         assert.deepEqual(await observer.query(`SELECT a FROM ${user} ORDER BY a`), [
           { a: 0 },
           { a: 1 },
           { a: 2 },
           { a: 3 },
+          { a: 4 },
         ]);
       } finally {
         await observer.query(`DROP TABLE ${user}`);

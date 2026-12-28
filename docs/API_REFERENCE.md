@@ -193,7 +193,7 @@ Queries issued at the same time, for example with `Promise.all`, run one at a ti
 
 Two limits apply to `query()`, `queryResult()` and `stream()` outside a transaction. The [prepared methods](#querypreparedtsql-params-queryresultpreparedtsql-params-executepreparedsql-params) and a transaction have neither:
 
-- **Several statements in one string.** The commit covers a `CALL` that comes first. In `"CALL ...; INSERT ..."` the server commits both statements before the value can be read, so the result has no row. In a string such as `"INSERT ...; CALL ..."` the server leaves the work of both uncommitted, and it is lost when the connection closes. `execute()` commits it too.
+- **Several statements in one string.** The commit covers a `CALL` that comes first. In `"CALL ...; INSERT ..."` the server commits both statements before the value can be read, so the result has no row. In a string such as `"INSERT ...; CALL ..."` the server leaves the work of both uncommitted, and it is lost when the connection closes. `execute()` commits it too. A `ROLLBACK` in the string, also one to a savepoint, leaves the result without a row, in a transaction too. Outside one, the work that it did not undo is committed.
 - **A temporary LOB.** The commit deletes the LOB of an `EVALUATE CHAR_TO_BLOB(...)` or `CHAR_TO_CLOB(...)` before its content can be read, so the call rejects with code `-1020` although the statement ran. A LOB stored in a table is not affected.
 
 BLOB columns return a complete `Buffer` and CLOB columns a complete `string`, loaded before the promise settles and bounded by [`maxLobBytes`](#clientoptions). See [BLOB and CLOB columns](TYPES.md#blob-and-clob-columns).

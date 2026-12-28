@@ -2299,6 +2299,8 @@ export class NativeCubridAdapter implements DriverAdapter {
    * In a text of several statements, such as `CALL ...; INSERT ...`, the reply to
    * the statement can say that everything is committed already. The value is gone
    * then, and a FETCH would fail with -1012 for work that is kept: no row either.
+   * A ROLLBACK in the text closes the value too, but the reply still says that a
+   * transaction is open. A FETCH would fail, or read the result of a later statement.
    */
   private async fetchCallValue(
     cas: CASConnection,
@@ -2309,12 +2311,15 @@ export class NativeCubridAdapter implements DriverAdapter {
     const generation = cas.connectionGeneration;
     const rows = [...result.rows];
     const ownsTransaction = commitsOnExecute && this.autoCommit;
-    let totalTupleCount = result.totalTupleCount;
+    const rolledBack = result.resultInfos.some(
+      ({ statementType }) => statementType === StatementType.ROLLBACK_WORK,
+    );
+    let totalTupleCount = rolledBack ? rows.length : result.totalTupleCount;
     if (ownsTransaction && cas.lastReplyOutOfTransaction) {
       return { ...result, totalTupleCount: rows.length };
     }
     try {
-      await this.fetchRemaining(cas, result, rows, shape);
+      await this.fetchRemaining(cas, { ...result, totalTupleCount }, rows, shape);
     } catch (error) {
       if (error instanceof UnsupportedValueError) {
         // The CALL ran and the whole reply was read. Failing it now would tell the
