@@ -620,6 +620,60 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
     }
   });
 
+  test("CALL and EVALUATE return their value, and a CALL is committed", async () => {
+    // add_user() is a built-in method, so no Java stored procedure is needed. It
+    // returns an object, which has no decoder, so the CALL returns no row.
+    const user = `CLIENT_${randomBytes(6).toString("hex").toUpperCase()}`;
+    const add = (n: number) => `CALL add_user('${user}_${n}', '') ON CLASS db_user`;
+    const runs: Array<(client: ReturnType<typeof createClient>) => Promise<unknown>> = [
+      (client) => client.query(add(0)),
+      (client) => client.queryPrepared(add(1)),
+      (client) => client.execute(add(2)),
+      async (client) => {
+        for await (const row of client.stream(add(3))) {
+          assert.fail(`unexpected row ${JSON.stringify(row)}`);
+        }
+      },
+    ];
+    const observer = createClient(TEST_CONFIG);
+    const kept = async () =>
+      (
+        await observer.query("SELECT name FROM db_user WHERE name LIKE ? ORDER BY name", [
+          `${user}%`,
+        ])
+      ).map((row) => row.name);
+
+    try {
+      for (const run of runs) {
+        const client = createClient(TEST_CONFIG);
+        await run(client);
+        await client.close();
+      }
+      assert.deepEqual(
+        await kept(),
+        runs.map((_, n) => `${user}_${n}`),
+      );
+
+      const undone = createClient(TEST_CONFIG);
+      await undone.beginTransaction();
+      await undone.query(add(9));
+      await undone.rollback();
+      await undone.close();
+      assert.equal((await kept()).length, runs.length);
+
+      const value = async (sql: string) =>
+        (await observer.query(sql, undefined, { rowMode: "array" }))[0];
+      assert.deepEqual(await value("EVALUATE 1 + 2"), [3]);
+      assert.deepEqual(await value("EVALUATE 'value'"), ["value"]);
+      assert.deepEqual(await value("CALL find_user('no_such_user') ON CLASS db_user"), [null]);
+    } finally {
+      for (const name of await kept()) {
+        await observer.query(`DROP USER ${name}`);
+      }
+      await observer.close();
+    }
+  });
+
   test("getServerVersion returns the server version and leaves a transaction's row to rollback()", async () => {
     const client = createClient(TEST_CONFIG);
 

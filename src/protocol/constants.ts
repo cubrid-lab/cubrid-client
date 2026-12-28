@@ -207,6 +207,15 @@ export enum StatementType {
   UNKNOWN = 0x7f,
 }
 
+/** Statements whose result is one row with one value, sent only in reply to a FETCH. */
+export function isCallStatement(statementType: StatementType): boolean {
+  return (
+    statementType === StatementType.CALL ||
+    statementType === StatementType.CALL_SP ||
+    statementType === StatementType.EVALUATE
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Type name mapping (for metadata)
 // ---------------------------------------------------------------------------

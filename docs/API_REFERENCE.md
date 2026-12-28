@@ -189,6 +189,8 @@ async query<T extends QueryResultRow = QueryResultRow>(
 
 Queries issued at the same time, for example with `Promise.all`, run one at a time in the order issued and each returns exactly its own rows. See [Concurrent Statements on One Connection](CONNECTION.md#concurrent-statements-on-one-connection).
 
+`CALL` and `EVALUATE` return one row with one column, the value. CUBRID gives that column an empty name, so read it with [`rowMode: "array"`](#array-rows-rowmode-array) or as `row[""]`. Outside a transaction the work of a `CALL` is committed before the promise resolves. If the value has a type the driver cannot decode, such as an object, the `CALL` still succeeds and returns no row.
+
 BLOB columns return a complete `Buffer` and CLOB columns a complete `string`, loaded before the promise settles and bounded by [`maxLobBytes`](#clientoptions). See [BLOB and CLOB columns](TYPES.md#blob-and-clob-columns).
 
 ##### Examples

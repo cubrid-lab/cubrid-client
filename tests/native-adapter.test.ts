@@ -770,13 +770,12 @@ for (const [label, code] of [
   });
 }
 
-// CALL (code 24) is a non-SELECT statement. The broker reports a result column
-// for it, but query() does not read inline rows for it and returns []. Reading
-// CALL results is currently unsupported.
-test("NativeCubridAdapter query CALL statement code 24 returns empty array (results unsupported)", async () => {
+// The value of a CALL (code 24) comes from a FETCH; tests/outcome-unknown.test.ts
+// covers it. A reply that announces no value needs no FETCH.
+test("NativeCubridAdapter query CALL statement code 24 without a value returns empty array", async () => {
   const { adapter, fakeCAS } = createAdapterWithFakeCAS();
 
-  fakeCAS.queueResponse(buildDMLResponse(24, 1));
+  fakeCAS.queueResponse(buildDMLResponse(24, 0));
   fakeCAS.queueResponse(buildSimpleResponse(0)); // CloseReqHandle
 
   const result = await adapter.query("CALL login('dba', '') ON CLASS db_user");

@@ -771,6 +771,7 @@ export function parseFetch(
   utcDates: boolean,
   charset: TextCharset,
   shape: RowShape,
+  isCallType?: boolean,
 ): FetchResult<DecodedRow>;
 export function parseFetch(
   data: Buffer,
@@ -778,6 +779,7 @@ export function parseFetch(
   utcDates = false,
   charset: TextCharset = "utf-8",
   shape: RowShape = "object",
+  isCallType = false,
 ): FetchResult<DecodedRow> {
   assertReplySize(data);
   const reader = new PacketReader(data, 0, utcDates, charset);
@@ -801,7 +803,7 @@ export function parseFetch(
     const tupleCount = reader.parseInt();
     const rows: DecodedRow[] = [];
     if (tupleCount > 0) {
-      parseRowData(reader, columns, tupleCount, rows, false, shape);
+      parseRowData(reader, columns, tupleCount, rows, isCallType, shape);
     }
 
     return { tupleCount, rows };

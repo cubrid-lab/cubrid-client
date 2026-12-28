@@ -49,6 +49,7 @@ import {
   DEFAULT_MAX_LOB_BYTES,
   EndTranType,
   ISOLATION_LEVEL_CODES,
+  isCallStatement,
   LOB_READ_CHUNK_SIZE,
   LOB_WRITE_CHUNK_SIZE,
   StatementType,
@@ -802,6 +803,11 @@ export class NativeCubridAdapter implements DriverAdapter {
             if (binds && this.autoCommit) {
               windowsDone = cas;
             }
+          } else if (isCallStatement(result.statementType)) {
+            // Its work is committed before the consumer sees the value. A failed
+            // END_TRAN is thrown, because a CALL can write.
+            const value = await this.fetchCallValue(cas, result, binds === undefined, shape);
+            await this.streamWindows(cursor, cas, value, fetchSize, shape, binds === undefined);
           }
         },
         false,
@@ -1393,14 +1399,17 @@ export class NativeCubridAdapter implements DriverAdapter {
   ): Promise<DecodedResult> {
     const read = async (
       cas: CASConnection,
-      result: PrepareAndExecuteResult<DecodedRow>,
+      reply: PrepareAndExecuteResult<DecodedRow>,
     ): Promise<DecodedResult> => {
+      let result = reply;
       // Any statement may generate a value that nobody reads, a SELECT too when it
       // calls a stored function that inserts, so a later execute() on this session
       // could not tell it from its own.
       this.forgetInsertId();
 
-      if (result.statementType !== StatementType.SELECT) {
+      if (isCallStatement(result.statementType)) {
+        result = await this.fetchCallValue(cas, result, binds === undefined, shape);
+      } else if (result.statementType !== StatementType.SELECT) {
         return { rows: [], columns: [] };
       }
 
@@ -2264,6 +2273,55 @@ export class NativeCubridAdapter implements DriverAdapter {
     }
   }
 
+  /**
+   * Reads the value of a CALL or EVALUATE, which the CAS sends only in reply to a
+   * FETCH, and returns the result with it.
+   *
+   * `commitsOnExecute` marks a statement sent with the autocommit flag. The CAS
+   * commits a CALL only when its value has been sent, so without this FETCH the
+   * work of the procedure would be rolled back with the session. If the server
+   * refuses the FETCH, the CALL is rolled back, so the error means it did nothing.
+   * A value of a type this driver cannot decode leaves the result without a row.
+   */
+  private async fetchCallValue(
+    cas: CASConnection,
+    result: PrepareAndExecuteResult<DecodedRow>,
+    commitsOnExecute: boolean,
+    shape: RowShape,
+  ): Promise<PrepareAndExecuteResult<DecodedRow>> {
+    const generation = cas.connectionGeneration;
+    const rows = [...result.rows];
+    const ownsTransaction = commitsOnExecute && this.autoCommit;
+    let totalTupleCount = result.totalTupleCount;
+    try {
+      await this.fetchRemaining(cas, result, rows, shape);
+    } catch (error) {
+      if (error instanceof UnsupportedValueError) {
+        // The CALL ran and the whole reply was read. Failing it now would tell the
+        // caller to run it again, so only the value is missing.
+        totalTupleCount = rows.length;
+      } else {
+        if (ownsTransaction) {
+          await this.dropSessionIfCommitLost(cas, error);
+        }
+        if (ownsTransaction && cas.isInTransaction && !(error instanceof MalformedReplyError)) {
+          await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(
+            async () => {
+              if (cas.isConnected && cas.connectionGeneration === generation) {
+                await cas.discardSession(false);
+              }
+            },
+          );
+        }
+        throw error;
+      }
+    }
+    if (ownsTransaction && cas.isInTransaction) {
+      await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
+    }
+    return { ...result, rows, totalTupleCount };
+  }
+
   /** Sends one FETCH for the rows after the first `fetched`, and returns its rows. */
   private async fetchWindow(
     cas: CASConnection,
@@ -2286,6 +2344,7 @@ export class NativeCubridAdapter implements DriverAdapter {
       this.utcDates,
       this.charset,
       shape,
+      isCallStatement(result.statementType),
     );
 
     // Returning a partial result as success silently corrupts the query
