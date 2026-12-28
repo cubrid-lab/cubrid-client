@@ -890,6 +890,14 @@ export class CASConnection {
     return this.connected && !this._outOfTransaction;
   }
 
+  /**
+   * Whether the last reply said that no transaction is open. Unlike
+   * !isInTransaction it stays false when the session was lost inside one.
+   */
+  get lastReplyOutOfTransaction(): boolean {
+    return this._outOfTransaction;
+  }
+
   /** Whether a session is open and ready: its transport is up and its settings hold. */
   get isConnected(): boolean {
     // Callers outside the queue, such as beginTransaction(), decide from this

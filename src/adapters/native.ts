@@ -2316,22 +2316,45 @@ export class NativeCubridAdapter implements DriverAdapter {
         if (ownsTransaction) {
           await this.dropSessionIfCommitLost(cas, error);
         }
-        if (ownsTransaction && cas.isInTransaction && !(error instanceof MalformedReplyError)) {
-          await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(
-            async () => {
-              if (cas.isConnected && cas.connectionGeneration === generation) {
-                await cas.discardSession(false);
-              }
-            },
-          );
+        if (ownsTransaction && !(error instanceof MalformedReplyError)) {
+          await this.rollbackCall(cas, generation, false);
         }
         throw error;
       }
     }
-    if (ownsTransaction && cas.isInTransaction) {
-      await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
+    // A session lost since the last reply still has the work to commit, so this asks
+    // for the reply and not for the session: the COMMIT then fails as it should.
+    if (ownsTransaction && !cas.lastReplyOutOfTransaction) {
+      try {
+        await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
+      } catch (error) {
+        // A refused COMMIT can leave the CALL open, and the next autocommit
+        // statement on this session would commit it.
+        await this.rollbackCall(cas, generation, true);
+        throw error;
+      }
     }
     return { ...result, rows, totalTupleCount };
+  }
+
+  /**
+   * Rolls back a failed autocommit CALL that is still open, or drops its session if
+   * the server refuses. Once COMMIT was sent, only an answered ROLLBACK says what
+   * became of the CALL.
+   */
+  private async rollbackCall(
+    cas: CASConnection,
+    generation: number,
+    commitSent: boolean,
+  ): Promise<void> {
+    if (!cas.isInTransaction || cas.connectionGeneration !== generation) {
+      return;
+    }
+    await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(async () => {
+      if (cas.isConnected && cas.connectionGeneration === generation) {
+        await cas.discardSession(commitSent);
+      }
+    });
   }
 
   /** Sends one FETCH for the rows after the first `fetched`, and returns its rows. */

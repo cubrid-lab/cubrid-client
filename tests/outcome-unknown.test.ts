@@ -1786,7 +1786,7 @@ const END_TRAN = 1;
 const CALL = "CALL add_row(7)";
 
 /** The replies to a CALL: handle 1, one column without a type, one tuple, no rows. */
-function callReply(statementType: number) {
+function callReply(statementType: number, columnType = 0) {
   const int = (value: number): Buffer => {
     const out = Buffer.alloc(4);
     out.writeInt32BE(value, 0);
@@ -1801,7 +1801,7 @@ function callReply(statementType: number) {
     int(0), // bind count
     Buffer.from([0]), // not updatable
     int(1), // one column
-    Buffer.from([0]), // type NULL: the value states its own
+    Buffer.from([columnType]), // NULL by default; the value states its own either way
     Buffer.alloc(6), // scale and precision
     text("v"),
     text("v"),
@@ -1859,6 +1859,57 @@ for (const [name, statementType] of [
     });
   });
 }
+
+test("call: a value states its own type when its column has one too", async () => {
+  const script = [inTran(callReply(24, 8).both), outTran(SEVEN)];
+  await withCas([[...script, OK, ...script]], async (cas) => {
+    const db = clientFor(cas.port);
+    assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
+    for await (const row of db.stream(CALL)) {
+      assert.deepEqual(row, { v: 7 });
+    }
+    await db.close();
+  });
+});
+
+test("call: a refused COMMIT is rolled back, or its session is dropped", async () => {
+  const before = [inTran(callReply(24).both), inTran(SEVEN), inTran(serverError(-10, "refused"))];
+  const next = [outTran(callReply(24).both), outTran(SEVEN)];
+  const ends = (requests: number[] | undefined) =>
+    requests?.filter((code) => code === END_TRAN).length;
+
+  await withCas([[...before, outTran(OK), OK, ...next]], async (cas) => {
+    const db = clientFor(cas.port);
+    assertOutcome(await failure(db.query(CALL)), false);
+    assert.equal(ends(cas.requests[0]), 2);
+    await db.close();
+  });
+  await withCas([[...before, inTran(serverError(-10, "refused"))], next], async (cas) => {
+    const db = clientFor(cas.port);
+    assertOutcome(await failure(db.query(CALL)), true);
+    assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
+    assert.equal(cas.requests.length, 2, "the next statement ran on the open transaction");
+    await db.close();
+  });
+});
+
+test("call: destroy() between the value and its COMMIT is an error", async (t) => {
+  await withCas([[inTran(callReply(24).both), inTran(SEVEN)]], async (cas) => {
+    const db = clientFor(cas.port);
+    const proto = CASConnection.prototype;
+    const send = proto.sendAndRecvOnSession;
+    t.after(() => {
+      proto.sendAndRecvOnSession = send;
+    });
+    proto.sendAndRecvOnSession = async function (this: CASConnection, ...args) {
+      const reply = await send.apply(this, args);
+      db.destroy();
+      return reply;
+    };
+    assertOutcome(await failure(db.query(CALL)), false);
+    assert.deepEqual(cas.requests[0], [PREPARE_AND_EXECUTE, FETCH]);
+  });
+});
 
 test("call: a transaction still open after the value is committed", async () => {
   await withCas([[inTran(callReply(24).both), inTran(SEVEN), outTran(OK)]], async (cas) => {
