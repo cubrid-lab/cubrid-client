@@ -34,6 +34,10 @@ drizzle-cubrid 2.0 exists mainly to support drizzle-orm 1.x
 On 2026-12-28 drizzle-orm 1.0 is not stable: npm `latest` is 0.45.4 and the
 newest 1.0 version is the candidate `1.0.0-rc.6` of 2026-11-20.
 
+`AGENTS.md` says that a consumer may not be a release prerequisite of this
+package. Points 3 and 4 of the decision below are an exception to that rule for
+2.0, so accepting this record accepts the exception.
+
 Nothing in `cubrid-client` needs drizzle-orm. The two majors are tied only
 because drizzle-cubrid declares `cubrid-client <2.0.0` today and its 2.0 should
 declare `cubrid-client ^2`.
