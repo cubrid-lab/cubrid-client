@@ -646,8 +646,11 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
     try {
       for (const run of runs) {
         const client = createClient(TEST_CONFIG);
-        await run(client);
-        await client.close();
+        try {
+          await run(client);
+        } finally {
+          await client.close();
+        }
       }
       assert.deepEqual(
         await kept(),
@@ -655,10 +658,13 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
       );
 
       const undone = createClient(TEST_CONFIG);
-      await undone.beginTransaction();
-      await undone.query(add(9));
-      await undone.rollback();
-      await undone.close();
+      try {
+        await undone.beginTransaction();
+        await undone.query(add(9));
+        await undone.rollback();
+      } finally {
+        await undone.close();
+      }
       assert.equal((await kept()).length, runs.length);
 
       const value = async (sql: string) =>
@@ -667,10 +673,13 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
       assert.deepEqual(await value("EVALUATE 'value'"), ["value"]);
       assert.deepEqual(await value("CALL find_user('no_such_user') ON CLASS db_user"), [null]);
     } finally {
-      for (const name of await kept()) {
-        await observer.query(`DROP USER ${name}`);
+      try {
+        for (const name of await kept()) {
+          await observer.query(`DROP USER ${name}`);
+        }
+      } finally {
+        await observer.close();
       }
-      await observer.close();
     }
   });
 

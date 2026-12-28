@@ -789,6 +789,8 @@ export class NativeCubridAdapter implements DriverAdapter {
      * consumer left early: only its deferred END_TRAN follows.
      */
     let windowsDone: CASConnection | undefined;
+    /** The value of a CALL, which can write: handed over only once it is committed. */
+    let callRows: DecodedRow[] = [];
     try {
       await this.runStatement(
         sql,
@@ -804,10 +806,17 @@ export class NativeCubridAdapter implements DriverAdapter {
               windowsDone = cas;
             }
           } else if (isCallStatement(result.statementType)) {
-            // Its work is committed before the consumer sees the value. A failed
-            // END_TRAN is thrown, because a CALL can write.
-            const value = await this.fetchCallValue(cas, result, binds === undefined, shape);
-            await this.streamWindows(cursor, cas, value, fetchSize, shape, binds === undefined);
+            const { rows, columns } = await this.fetchCallValue(
+              cas,
+              result,
+              binds === undefined,
+              shape,
+            );
+            if (columns.some(mayHoldLob)) {
+              const generation = cas.connectionGeneration;
+              await this.loadLobs(cas, generation, rows, columns, binds === undefined);
+            }
+            callRows = rows;
           }
         },
         false,
@@ -815,6 +824,9 @@ export class NativeCubridAdapter implements DriverAdapter {
         false,
         shape,
       );
+      if (callRows.length > 0) {
+        await this.offerRows(cursor, callRows, false);
+      }
     } catch (error) {
       // As endReadTransaction() does for a literal stream: the rows are delivered
       // or no longer wanted and the statement only read, so a failed END_TRAN is

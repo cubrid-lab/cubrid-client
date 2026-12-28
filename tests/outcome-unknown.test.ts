@@ -1777,14 +1777,16 @@ test("a damaged GET_LAST_INSERT_ID reply is true when destroy() runs before it i
 // CALL and EVALUATE: the CAS sends the value, and commits, only on a FETCH
 // ---------------------------------------------------------------------------
 
+const PREPARE = 2;
+const EXECUTE = 3;
 const PREPARE_AND_EXECUTE = 41;
 const FETCH = 8;
 const CLOSE_REQ_HANDLE = 6;
 const END_TRAN = 1;
 const CALL = "CALL add_row(7)";
 
-/** The reply to a CALL: handle 1, one column without a type, one tuple, no rows. */
-function callReply(statementType: number): Buffer {
+/** The replies to a CALL: handle 1, one column without a type, one tuple, no rows. */
+function callReply(statementType: number) {
   const int = (value: number): Buffer => {
     const out = Buffer.alloc(4);
     out.writeInt32BE(value, 0);
@@ -1792,7 +1794,7 @@ function callReply(statementType: number): Buffer {
   };
   const text = (value: string): Buffer =>
     Buffer.concat([int(value.length + 1), Buffer.from(`${value}\0`)]);
-  return Buffer.concat([
+  const prepared = Buffer.concat([
     int(1), // query handle
     int(0), // result cache lifetime
     Buffer.from([statementType]),
@@ -1807,6 +1809,8 @@ function callReply(statementType: number): Buffer {
     Buffer.from([0]), // nullable
     text(""),
     Buffer.alloc(7),
+  ]);
+  const executed = Buffer.concat([
     int(1), // total tuple count
     Buffer.from([0]), // cache reusable
     int(1), // result count
@@ -1815,6 +1819,7 @@ function callReply(statementType: number): Buffer {
     Buffer.alloc(16),
     Buffer.alloc(5), // includes_column_info and shard_id
   ]);
+  return { prepared, executed, both: Buffer.concat([prepared, executed]) };
 }
 
 /** A FETCH reply with one cell that states its own type. */
@@ -1836,7 +1841,7 @@ for (const [name, statementType] of [
   ["EVALUATE", 14],
 ] as const) {
   test(`call: query() and stream() of ${name} return the value the server commits with`, async () => {
-    const script = [inTran(callReply(statementType)), outTran(SEVEN)];
+    const script = [inTran(callReply(statementType).both), outTran(SEVEN)];
     await withCas([[...script, OK, ...script]], async (cas) => {
       const db = clientFor(cas.port);
       assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
@@ -1856,7 +1861,7 @@ for (const [name, statementType] of [
 }
 
 test("call: a transaction still open after the value is committed", async () => {
-  await withCas([[inTran(callReply(24)), inTran(SEVEN), outTran(OK)]], async (cas) => {
+  await withCas([[inTran(callReply(24).both), inTran(SEVEN), outTran(OK)]], async (cas) => {
     const db = clientFor(cas.port);
     assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
     assert.deepEqual(cas.requests[0]?.slice(0, 3), [PREPARE_AND_EXECUTE, FETCH, END_TRAN]);
@@ -1864,9 +1869,37 @@ test("call: a transaction still open after the value is committed", async () => 
   });
 });
 
+test("call: a prepared stream yields the value only after its COMMIT", async () => {
+  const { prepared, executed } = callReply(24);
+  const before = [inTran(prepared), inTran(executed), inTran(SEVEN)];
+  const refused = inTran(serverError(-10, "refused"));
+  await withCas(
+    [
+      [...before, outTran(OK)],
+      [...before, refused],
+    ],
+    async (cas) => {
+      const first = async () => {
+        const db = clientFor(cas.port);
+        const stream = db.stream(CALL, [], { binding: "prepared" });
+        try {
+          return await stream[Symbol.asyncIterator]().next();
+        } finally {
+          await db.close();
+        }
+      };
+      assert.deepEqual(await first(), { done: false, value: { v: 7 } });
+      assertOutcome(await failure(first()), false);
+      for (const requests of cas.requests) {
+        assert.deepEqual(requests.slice(0, 4), [PREPARE, EXECUTE, FETCH, END_TRAN]);
+      }
+    },
+  );
+});
+
 test("call: a value without a decoder leaves no row, and the work is committed", async () => {
   const object = valueReply(19, Buffer.alloc(8));
-  await withCas([[inTran(callReply(24)), inTran(object), outTran(OK)]], async (cas) => {
+  await withCas([[inTran(callReply(24).both), inTran(object), outTran(OK)]], async (cas) => {
     const db = clientFor(cas.port);
     assert.deepEqual(await db.query(CALL), []);
     assert.deepEqual(cas.requests[0]?.slice(0, 3), [PREPARE_AND_EXECUTE, FETCH, END_TRAN]);
@@ -1876,7 +1909,7 @@ test("call: a value without a decoder leaves no row, and the work is committed",
 
 test("call: a refused FETCH rolls back, and the outcome is known", async () => {
   await withCas(
-    [[inTran(callReply(24)), inTran(serverError(-10, "refused")), outTran(OK)]],
+    [[inTran(callReply(24).both), inTran(serverError(-10, "refused")), outTran(OK)]],
     async (cas) => {
       const db = clientFor(cas.port);
       assertOutcome(await failure(db.query(CALL)), false);
@@ -1893,7 +1926,7 @@ for (const [name, script] of [
   ["a lost COMMIT reply", [inTran(SEVEN), CLOSE]],
 ] as const) {
   test(`call: ${name} is true, and the CALL is not sent again`, async () => {
-    await withCas([[inTran(callReply(24)), ...script]], async (cas) => {
+    await withCas([[inTran(callReply(24).both), ...script]], async (cas) => {
       const db = clientFor(cas.port);
       assertOutcome(await failure(db.query(CALL)), true);
       assert.equal(cas.sent(CALL), 1);
