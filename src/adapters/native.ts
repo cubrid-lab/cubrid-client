@@ -88,6 +88,7 @@ import {
   parseSimpleResponse,
   plainInsertTarget,
   type RowShape,
+  readPreparedStatementType,
   readQueryHandle,
   setCell,
   setLobHandleSize,
@@ -814,7 +815,7 @@ export class NativeCubridAdapter implements DriverAdapter {
             );
             if (columns.some(mayHoldLob)) {
               const generation = cas.connectionGeneration;
-              await this.loadLobs(cas, generation, rows, columns, binds === undefined);
+              await this.loadLobs(cas, generation, rows, columns, binds === undefined, cursor);
             }
             callRows = rows;
           }
@@ -1738,6 +1739,12 @@ export class NativeCubridAdapter implements DriverAdapter {
         await this.dropSessionIfCommitLost(cas, error);
       }
       if (deferCommit) {
+        // A CALL can have written before its FETCH or COMMIT failed.
+        const discard =
+          discardIfRollbackFails ||
+          (prepared &&
+            executeReply !== undefined &&
+            isCallStatement(readPreparedStatementType(executeReply)));
         const rolledBack = await this.endStatementTransaction(
           cas,
           EndTranType.ROLLBACK,
@@ -1748,11 +1755,7 @@ export class NativeCubridAdapter implements DriverAdapter {
           // Once COMMIT was sent the batch may have been committed whatever its reply
           // said. Before that, a ROLLBACK the server answered leaves nothing in doubt;
           // only a damaged reply does.
-          if (
-            discardIfRollbackFails &&
-            cas.isConnected &&
-            cas.connectionGeneration === generation
-          ) {
+          if (discard && cas.isConnected && cas.connectionGeneration === generation) {
             await cas.discardSession(commitSent || !(rollbackError instanceof CasReplyError));
           }
           return false;
@@ -1762,7 +1765,7 @@ export class NativeCubridAdapter implements DriverAdapter {
         // destroy() can leave none sent, or tear the session down before that
         // discard; nothing else counted the outcome then, and no session is left.
         if (
-          discardIfRollbackFails &&
+          discard &&
           commitSent &&
           error instanceof CasReplyError &&
           !rolledBack &&
@@ -2317,7 +2320,7 @@ export class NativeCubridAdapter implements DriverAdapter {
           await this.dropSessionIfCommitLost(cas, error);
         }
         if (ownsTransaction && !(error instanceof MalformedReplyError)) {
-          await this.rollbackCall(cas, generation, false);
+          await this.rollbackCall(cas, generation);
         }
         throw error;
       }
@@ -2325,12 +2328,15 @@ export class NativeCubridAdapter implements DriverAdapter {
     // A session lost since the last reply still has the work to commit, so this asks
     // for the reply and not for the session: the COMMIT then fails as it should.
     if (ownsTransaction && !cas.lastReplyOutOfTransaction) {
+      const unknownAtCommit = cas.unknownOutcomes;
       try {
         await this.endStatementTransaction(cas, EndTranType.COMMIT, generation);
       } catch (error) {
         // A refused COMMIT can leave the CALL open, and the next autocommit
         // statement on this session would commit it.
-        await this.rollbackCall(cas, generation, true);
+        if (error instanceof CasReplyError) {
+          await this.rollbackCall(cas, generation, unknownAtCommit);
+        }
         throw error;
       }
     }
@@ -2339,22 +2345,31 @@ export class NativeCubridAdapter implements DriverAdapter {
 
   /**
    * Rolls back a failed autocommit CALL that is still open, or drops its session if
-   * the server refuses. Once COMMIT was sent, only an answered ROLLBACK says what
-   * became of the CALL.
+   * the server refuses. `unknownAtCommit` is the count of unknown outcomes before a
+   * COMMIT that the server refused: from then on only an answered ROLLBACK says what
+   * became of the CALL, also when a destroy() leaves no session to roll back.
    */
   private async rollbackCall(
     cas: CASConnection,
     generation: number,
-    commitSent: boolean,
+    unknownAtCommit?: number,
   ): Promise<void> {
-    if (!cas.isInTransaction || cas.connectionGeneration !== generation) {
+    if (cas.lastReplyOutOfTransaction) {
       return;
     }
-    await this.endStatementTransaction(cas, EndTranType.ROLLBACK, generation).catch(async () => {
+    const rolledBack = await this.endStatementTransaction(
+      cas,
+      EndTranType.ROLLBACK,
+      generation,
+    ).catch(async () => {
       if (cas.isConnected && cas.connectionGeneration === generation) {
-        await cas.discardSession(commitSent);
+        await cas.discardSession(unknownAtCommit !== undefined);
       }
+      return false;
     });
+    if (!rolledBack && cas.unknownOutcomes === unknownAtCommit) {
+      cas.recordUnknownOutcome();
+    }
   }
 
   /** Sends one FETCH for the rows after the first `fetched`, and returns its rows. */
@@ -2418,6 +2433,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     rows: DecodedRow[],
     columns: readonly ColumnMeta[],
     endsReadTransaction: boolean,
+    cursor?: StreamCursor,
   ): Promise<void> {
     const { cells, total } = this.measureLobs(rows, columns, "query");
     let replyDamaged = false;
@@ -2428,7 +2444,12 @@ export class NativeCubridAdapter implements DriverAdapter {
           row,
           index,
           name,
-          decodeLob(name, lob, await this.readLob(cas, generation, name, lob), this.charset),
+          decodeLob(
+            name,
+            lob,
+            await this.readLob(cas, generation, name, lob, cursor),
+            this.charset,
+          ),
         );
       }
     } catch (error) {

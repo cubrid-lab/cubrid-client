@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { createServer, type Socket as NetSocket, type Server } from "node:net";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   blob,
   ConnectionError,
@@ -1781,6 +1781,7 @@ const PREPARE = 2;
 const EXECUTE = 3;
 const PREPARE_AND_EXECUTE = 41;
 const FETCH = 8;
+const LOB_READ = 37;
 const CLOSE_REQ_HANDLE = 6;
 const END_TRAN = 1;
 const CALL = "CALL add_row(7)";
@@ -1896,16 +1897,7 @@ test("call: a refused COMMIT is rolled back, or its session is dropped", async (
 test("call: destroy() between the value and its COMMIT is an error", async (t) => {
   await withCas([[inTran(callReply(24).both), inTran(SEVEN)]], async (cas) => {
     const db = clientFor(cas.port);
-    const proto = CASConnection.prototype;
-    const send = proto.sendAndRecvOnSession;
-    t.after(() => {
-      proto.sendAndRecvOnSession = send;
-    });
-    proto.sendAndRecvOnSession = async function (this: CASConnection, ...args) {
-      const reply = await send.apply(this, args);
-      db.destroy();
-      return reply;
-    };
+    afterReply(t, FETCH, () => db.destroy());
     assertOutcome(await failure(db.query(CALL)), false);
     assert.deepEqual(cas.requests[0], [PREPARE_AND_EXECUTE, FETCH]);
   });
@@ -1946,6 +1938,98 @@ test("call: a prepared stream yields the value only after its COMMIT", async () 
       }
     },
   );
+});
+
+test("call: a prepared CALL that cannot be rolled back does not keep its session", async () => {
+  const { prepared, executed } = callReply(24);
+  const refused = inTran(serverError(-10, "refused"));
+  const next = [outTran(callReply(24).both), outTran(SEVEN)];
+  const run = {
+    queryPrepared: (db: ReturnType<typeof clientFor>) => db.queryPrepared(CALL, []),
+    "prepared stream": async (db: ReturnType<typeof clientFor>) => {
+      for await (const _row of db.stream(CALL, [], { binding: "prepared" })) {
+        // The value is never handed over.
+      }
+    },
+  };
+  for (const [name, call] of Object.entries(run)) {
+    for (const [replies, unknown] of [
+      [[refused, inTran(OK), refused], false], // FETCH, CLOSE_REQ, ROLLBACK
+      [[inTran(SEVEN), refused, inTran(OK), refused], true], // the same with a COMMIT
+    ] as const) {
+      const first = [inTran(prepared), inTran(executed), ...replies];
+      await withCas([first, next], async (cas) => {
+        const db = clientFor(cas.port);
+        assertOutcome(await failure(call(db)), unknown);
+        assert.deepEqual(await db.query(CALL), [{ v: 7 }]);
+        assert.equal(cas.requests.length, 2, `${name}: the open transaction was reused`);
+        await db.close();
+      });
+    }
+  }
+});
+
+/** Runs `then` after every reply to a request with this function code. */
+function afterReply(t: TestContext, code: number, then: (count: number) => void): void {
+  const proto = CASConnection.prototype;
+  const send = proto.sendAndRecvOnSession;
+  let count = 0;
+  t.after(() => {
+    proto.sendAndRecvOnSession = send;
+  });
+  proto.sendAndRecvOnSession = async function (this: CASConnection, ...args) {
+    const reply = await send.apply(this, args);
+    if (args[2][0] === code) {
+      count += 1;
+      then(count);
+    }
+    return reply;
+  };
+}
+
+test("call: destroy() after a refused COMMIT and ROLLBACK leaves the outcome unknown", async (t) => {
+  const refused = inTran(serverError(-10, "refused"));
+  const script = [inTran(callReply(24).both), inTran(SEVEN), refused, refused];
+  await withCas([script], async (cas) => {
+    const db = clientFor(cas.port);
+    afterReply(t, END_TRAN, (count) => {
+      if (count === 2) {
+        db.destroy();
+      }
+    });
+    assertOutcome(await failure(db.query(CALL)), true);
+  });
+});
+
+test("call: an aborted stream stops after the LOB reply in flight", async (t) => {
+  const locator = Buffer.from("file:x\0");
+  const handle = Buffer.alloc(16);
+  handle.writeInt32BE(33, 0); // BLOB
+  handle.writeBigInt64BE(200_000n, 4);
+  handle.writeInt32BE(locator.length, 12);
+  const count = Buffer.alloc(4);
+  count.writeInt32BE(80_000, 0);
+  const chunk = Buffer.concat([count, Buffer.alloc(80_000)]);
+  const script: Step[] = [
+    inTran(callReply(24).both),
+    outTran(valueReply(23, Buffer.concat([handle, locator]))),
+    outTran(chunk),
+    STALL,
+  ];
+  await withCas([script], async (cas) => {
+    const db = clientFor(cas.port, { readTimeout: 2_000 });
+    const controller = new AbortController();
+    const reason = new Error("enough");
+    afterReply(t, LOB_READ, () => controller.abort(reason));
+    const read = async () => {
+      for await (const _row of db.stream(CALL, [], { signal: controller.signal })) {
+        // The value is never complete.
+      }
+    };
+    assert.equal(await failure(read()), reason);
+    assert.equal(cas.requests[0]?.filter((code) => code === LOB_READ).length, 1);
+    await db.close();
+  });
 });
 
 test("call: a value without a decoder leaves no row, and the work is committed", async () => {

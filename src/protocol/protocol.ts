@@ -466,6 +466,14 @@ export function readQueryHandle(data: Buffer): number | null {
   return responseCode >= 0 ? responseCode : null;
 }
 
+/**
+ * Read the statement type from a PREPARE response without decoding the rest of
+ * it. It follows the query handle and the result cache lifetime.
+ */
+export function readPreparedStatementType(data: Buffer): StatementType {
+  return data[2 * SIZE_INT] as StatementType;
+}
+
 // ---------------------------------------------------------------------------
 // Prepare (FC=2) and Execute (FC=3)
 // ---------------------------------------------------------------------------
