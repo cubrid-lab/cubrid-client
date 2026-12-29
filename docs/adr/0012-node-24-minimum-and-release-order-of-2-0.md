@@ -1,7 +1,8 @@
 # ADR 0012: Require Node.js 24 in 2.0 and release it before drizzle-cubrid 2.0
 
-- **Status:** Proposed
-- **Date:** 2026-12-28
+- **Status:** Accepted
+- **Date:** 2026-12-28 (proposed)
+- **Accepted:** 2026-12-29 by maintainer yeongseon, recorded in PR #410
 - **Decision scope:** the `engines.node` minimum of `cubrid-client` 2.x, when the work on 2.0 starts, and its release order with drizzle-cubrid 2.0
 - **Issue:** [#390](https://github.com/cubrid-lab/cubrid-client/issues/390)
 - **Prerequisites:** [ADR 0001](0001-release-governance.md) (SemVer), [ADR 0006](0006-node-18-support-through-1x.md) (Node 18 stays through 1.x), [ADR 0010](0010-utc-temporal-default-in-2-0.md) (the other 2.0 change)
@@ -99,8 +100,8 @@ Not decided here: how long 1.x gets fixes after 2.0.0.
 
 ## Verification / acceptance criteria
 
-- [ ] A maintainer accepts this ADR explicitly, recorded in this file.
-- [ ] ADR 0010 is accepted, or 2.0 is planned without its change.
+- [x] A maintainer accepts this ADR explicitly, recorded in this file. (2026-12-29, PR #410.)
+- [x] ADR 0010 is accepted, or 2.0 is planned without its change. (Accepted 2026-12-29, PR #410.)
 - [ ] A 1.x release note announces both changes, with the setting that keeps the
   1.x reading of date and time values.
 - [ ] npm `latest` of `drizzle-orm` is a 1.x version when the work starts.

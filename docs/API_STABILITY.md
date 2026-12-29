@@ -364,11 +364,9 @@ For the complete 1.x line, Node.js 18 and 20 are retained even though they are u
 - <a id="nodejs-support-schedule"></a>**Node.js support schedule:** Node.js 18 (end-of-life April 2025) and 20
   (end-of-life April 2026) are deprecated but remain supported for all 1.x
   releases; no 1.x release raises `engines.node`. The next 1.x release
-  notes announce this deprecation. The removal of Node 18 and 20 support is a
-  candidate for a future 2.0 major release, with its own notice and migration steps; no 2.0 date is
-  set and the maintainers have not yet decided it.
-  [ADR 0012](adr/0012-node-24-minimum-and-release-order-of-2-0.md) proposes
-  Node 24 as the 2.0 minimum. CI tests every currently
+  notes announce this deprecation. 2.0 will need Node 24
+  ([ADR 0012](adr/0012-node-24-minimum-and-release-order-of-2-0.md)), with its own notice
+  and migration steps; it has no date yet. CI tests every currently
   supported Node.js line (22, 24 and 26 LTS) and the retained Node 18 and 20
   lines. `@types/node` stays at the lowest supported major (18) so type
   declarations do not use newer Node APIs; do not merge an `@types/node`

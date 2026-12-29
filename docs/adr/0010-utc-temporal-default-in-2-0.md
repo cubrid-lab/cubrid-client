@@ -1,7 +1,8 @@
 # ADR 0010: Read plain date and time values as UTC by default in 2.0, never in 1.x
 
-- **Status:** Proposed
-- **Date:** 2026-11-12
+- **Status:** Accepted
+- **Date:** 2026-11-12 (proposed)
+- **Accepted:** 2026-12-29 by maintainer yeongseon, recorded in PR #410
 - **Decision scope:** the default of `ClientOptions.timezone`, how DATE, TIME, TIMESTAMP and DATETIME decode to `Date`, what a `Date` round trip promises, and how 2.0 migrates applications that rely on the 1.x local reading
 - **Issue:** [#250](https://github.com/cubrid-lab/cubrid-client/issues/250)
 - **Prerequisites:** [ADR 0001](0001-release-governance.md) (SemVer), [API stability](../API_STABILITY.md) ([#132](https://github.com/cubrid-lab/cubrid-client/issues/132)), the `timezone` option ([#113](https://github.com/cubrid-lab/cubrid-client/issues/113), PR [#233](https://github.com/cubrid-lab/cubrid-client/pull/233))
@@ -200,7 +201,7 @@ cleanup, not as part of this decision.
   11.4 only so far; the live CI matrix runs them on 10.2, 11.0, 11.2 and 11.4.
 - [x] README and `docs/TYPES.md` warn about the 1.x default before the first
   `Date` example, with a `timezone: "utc"` snippet.
-- [ ] Maintainer acceptance of this ADR in a reviewed PR.
+- [x] Maintainer acceptance of this ADR in a reviewed PR. (2026-12-29, PR #410.)
 - [ ] Before 2.0: a 1.x release note announcing the change; the zone-aware
   write (#273: documented, encoding unchanged); in the 2.0 PR, the fixtures'
   "default" expectations move to `UTC_DECODED` and an explicit `"local"` test
