@@ -233,7 +233,7 @@ test("timezone option: accepted values, default and validation", () => {
 });
 
 // ---------------------------------------------------------------------------
-// #250: the 1.x default and the proposed 2.0 default, as fixtures. The design
+// #250: the 1.x default and the 2.0 default, as fixtures. The design
 // is docs/adr/0010-utc-temporal-default-in-2-0.md; tests/integration.test.ts
 // checks the same fixtures against a live server.
 // ---------------------------------------------------------------------------
@@ -263,7 +263,7 @@ test("#250 1.x default: each process TZ decodes the stored fields as its own ins
   }
 });
 
-test("#250 proposed 2.0 default (utc): every process TZ decodes the same instants", () => {
+test("#250 2.0 default (utc): every process TZ decodes the same instants", () => {
   for (const zone of FIXTURE_ZONES) {
     withTZ(zone, () => {
       assert.deepEqual(decodeAll(true), UTC_DECODED, zone);

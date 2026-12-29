@@ -107,7 +107,7 @@ await db.close();
 > `timezone` on a pool, a pool connection and a transaction, for libraries that
 > interpret the returned `Date` objects.
 >
-> The 1.x default does not change. `"utc"` is proposed as the 2.0 default; see
+> The 1.x default does not change. `"utc"` becomes the default in 2.0; see
 > [date and time values](docs/TYPES.md#date-and-time-values) and
 > [ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md).
 

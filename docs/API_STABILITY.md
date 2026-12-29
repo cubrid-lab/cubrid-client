@@ -169,7 +169,7 @@ behind an open stream and are refused with `stream-busy` after `consumerTimeout`
 DATETIME are read in the Node.js process zone, while `Date` parameters are written
 as UTC fields. Changing the default to `"utc"` changes the instant every such value
 decodes to on a host that is not on UTC, without a type change, so it is a MAJOR
-change. It is proposed for 2.0 in
+change. 2.0 makes it, as decided in
 [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md), with `"local"` kept as an
 explicit setting; set `timezone` explicitly now to be unaffected.
 
@@ -203,8 +203,8 @@ the root are unchanged for every 1.x release. A plan to replace the method
 variants with one `binding: "literal" | "prepared"` option in 2.0 and to move the
 driver interface to a `cubrid-client/driver` entry point was not adopted: on
 2026-12-07 the maintainer decided that the `*Prepared` methods are not removed,
-the driver interface does not move, and no 2.0 is planned now. A future major is
-limited to real default changes, each with its own ADR. See
+and the driver interface does not move. The 2.0 plan accepted on 2026-12-29
+leaves both as they are ([2.0 plan](../ROADMAP.md#20-plan)). See
 [ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07).
 
 ### Array rows
@@ -364,9 +364,9 @@ For the complete 1.x line, Node.js 18 and 20 are retained even though they are u
 - <a id="nodejs-support-schedule"></a>**Node.js support schedule:** Node.js 18 (end-of-life April 2025) and 20
   (end-of-life April 2026) are deprecated but remain supported for all 1.x
   releases; no 1.x release raises `engines.node`. The next 1.x release
-  notes announce this deprecation. The removal of Node 18 and 20 support is a
-  candidate for a future 2.0 major release, with its own notice and migration steps; no 2.0 date is
-  set and the maintainers have not yet decided it. CI tests every currently
+  notes announce this deprecation. 2.0 will need Node 24
+  ([ADR 0012](adr/0012-node-24-minimum-and-release-order-of-2-0.md)), with its own notice
+  and migration steps; it has no date yet. CI tests every currently
   supported Node.js line (22, 24 and 26 LTS) and the retained Node 18 and 20
   lines. `@types/node` stays at the lowest supported major (18) so type
   declarations do not use newer Node APIs; do not merge an `@types/node`

@@ -1,7 +1,7 @@
 /**
  * #250: what DATE, TIME, TIMESTAMP and DATETIME decode to under each process
  * `TZ`, for the 1.x default (`timezone: "local"`) and for `timezone: "utc"`, the
- * proposed 2.0 default (docs/adr/0010-utc-temporal-default-in-2-0.md).
+ * 2.0 default (docs/adr/0010-utc-temporal-default-in-2-0.md).
  *
  * The stored fields are what the client writes for {@link SENT}: `Date`
  * parameters are always sent as their UTC fields. The expected instants are

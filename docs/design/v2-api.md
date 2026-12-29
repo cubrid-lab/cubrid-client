@@ -8,8 +8,9 @@
 > to real default changes, each with its own ADR. The sections on the driver
 > entry point, the migration matrix, the deprecation plan and the SemVer release
 > plan are therefore kept only as a record of the proposal. Prepared streaming
-> through `StreamOptions.binding` shipped in 1.5.0. Refusing `undefined` and the
-> Node.js floor are not decided.
+> through `StreamOptions.binding` shipped in 1.5.0. Refusing `undefined` is
+> not decided. The Node.js minimum of 2.0 is
+> ([ADR 0012](../adr/0012-node-24-minimum-and-release-order-of-2-0.md)).
 > Nothing here changes 1.x: the published declarations in `api/index.d.ts` are
 > unchanged and no runtime code changed. The proposed 2.0 types are mocked in
 > [`tests/v2-api-mock/`](../../tests/v2-api-mock/) and compiled by `npm run typecheck`.

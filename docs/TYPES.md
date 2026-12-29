@@ -182,7 +182,7 @@ option from `SELECT CHARSET('x')`. See
 > ```
 >
 > The default stays `"local"` for all of 1.x. Changing it to `"utc"` in 2.0 is
-> proposed in [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md).
+> decided in [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md).
 
 DATE, TIME, TIMESTAMP and DATETIME store wall-clock fields and no zone, while a
 JavaScript `Date` is an instant, so the client has to pick a zone to read the
@@ -228,7 +228,7 @@ db.timezone; // "utc"
   [a `Date` in a zone-aware column](#a-date-in-a-zone-aware-column).
 
 `"local"` stays the default in 1.x so existing code reads the same values;
-`"utc"` is proposed as the 2.0 default in
+`"utc"` becomes the default in 2.0, as decided in
 [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md).
 
 ### A `Date` in a zone-aware column
