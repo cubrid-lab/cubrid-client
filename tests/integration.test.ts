@@ -8428,7 +8428,7 @@ describe("Integration: maxReplyBytes (#251)", { skip: !available }, () => {
 
 // ---------------------------------------------------------------------------
 // #250: the fixtures of tests/fixtures/temporal-zones.ts against a live server,
-// for the 1.x default and for the proposed 2.0 default (docs/adr/0010).
+// for the 1.x default and for the 2.0 default (docs/adr/0010).
 // ---------------------------------------------------------------------------
 
 describe("Integration: temporal values under TZ=UTC, Asia/Seoul and America/Los_Angeles (#250)", {

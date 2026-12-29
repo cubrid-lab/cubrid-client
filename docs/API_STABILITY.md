@@ -169,7 +169,7 @@ behind an open stream and are refused with `stream-busy` after `consumerTimeout`
 DATETIME are read in the Node.js process zone, while `Date` parameters are written
 as UTC fields. Changing the default to `"utc"` changes the instant every such value
 decodes to on a host that is not on UTC, without a type change, so it is a MAJOR
-change. It is proposed for 2.0 in
+change. 2.0 makes it, as decided in
 [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md), with `"local"` kept as an
 explicit setting; set `timezone` explicitly now to be unaffected.
 

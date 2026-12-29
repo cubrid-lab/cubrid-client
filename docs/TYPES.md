@@ -228,7 +228,7 @@ db.timezone; // "utc"
   [a `Date` in a zone-aware column](#a-date-in-a-zone-aware-column).
 
 `"local"` stays the default in 1.x so existing code reads the same values;
-`"utc"` is proposed as the 2.0 default in
+`"utc"` becomes the default in 2.0, as decided in
 [ADR 0010](adr/0010-utc-temporal-default-in-2-0.md).
 
 ### A `Date` in a zone-aware column
