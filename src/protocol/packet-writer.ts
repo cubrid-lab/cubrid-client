@@ -216,7 +216,7 @@ export class PacketWriter {
       return;
     }
 
-    let newSize = this.buf.length * GROWTH_FACTOR;
+    let newSize = this.buf.length === 0 ? DEFAULT_CAPACITY : this.buf.length * GROWTH_FACTOR;
     while (newSize < this.offset + needed) {
       newSize *= GROWTH_FACTOR;
     }

@@ -280,6 +280,42 @@ test("PacketWriter auto-grows buffer when needed", () => {
   assert.equal(buf.readInt32BE(8), 3);
 });
 
+test("PacketWriter grows from zero capacity and keeps written bytes intact", () => {
+  const w = new PacketWriter(0);
+  w.writeByte(0x2b);
+  w.writeInt(0x01020304);
+  w.writeBytes(Buffer.from([0xde, 0xad, 0xbe, 0xef]));
+  const buf = w.toBuffer();
+  assert.equal(buf.length, 9);
+  assert.equal(buf.readUInt8(0), 0x2b);
+  assert.equal(buf.readInt32BE(1), 0x01020304);
+  assert.deepEqual([...buf.subarray(5)], [0xde, 0xad, 0xbe, 0xef]);
+});
+
+test("PacketWriter grows from one-byte capacity across multiple writes", () => {
+  const w = new PacketWriter(1);
+  const expected = [];
+  for (let i = 0; i < 64; i++) {
+    w.writeShort(i);
+    expected.push((i >> 8) & 0xff, i & 0xff);
+  }
+  const buf = w.toBuffer();
+  assert.deepEqual([...buf], expected);
+});
+
+test("PacketWriter grows beyond its default capacity without losing earlier writes", () => {
+  const w = new PacketWriter();
+  w.writeInt(0x11223344);
+  const payload = Buffer.alloc(1024, 0x5a);
+  w.writeBytes(payload);
+  w.writeShort(0x7788);
+  const buf = w.toBuffer();
+  assert.equal(buf.length, 1030);
+  assert.equal(buf.readInt32BE(0), 0x11223344);
+  assert.deepEqual(buf.subarray(4, 1028), payload);
+  assert.equal(buf.readUInt16BE(1028), 0x7788);
+});
+
 test("PacketWriter.buildHeader creates 8-byte header", () => {
   const casInfo = Buffer.from([0x01, 0x02, 0x03, 0x04]);
   const header = PacketWriter.buildHeader(100, casInfo);
