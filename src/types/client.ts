@@ -188,7 +188,7 @@ export interface ClientOptions {
    *   with `getUTCFullYear()`, `getUTCHours()` and so on.
    *
    * The zone-aware types (TIMESTAMPTZ and the like) are not affected; they return
-   * `ZonedDateTime`. `"utc"` is a candidate default for 2.0.
+   * `ZonedDateTime`. `"utc"` is the default from 2.0 on.
    */
   timezone?: "local" | "utc";
   /**

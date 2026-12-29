@@ -203,8 +203,9 @@ the root are unchanged for every 1.x release. A plan to replace the method
 variants with one `binding: "literal" | "prepared"` option in 2.0 and to move the
 driver interface to a `cubrid-client/driver` entry point was not adopted: on
 2026-12-07 the maintainer decided that the `*Prepared` methods are not removed,
-the driver interface does not move, and no 2.0 is planned now. A future major is
-limited to real default changes, each with its own ADR. See
+the driver interface does not move, and a major is limited to real default
+changes, each with its own ADR. That is still so for the 2.0 accepted on
+2026-12-29 ([2.0 plan](../ROADMAP.md#20-plan)). See
 [ADR 0011](adr/0011-v2-binding-option-and-driver-subpath.md#maintainer-decision-2026-12-07).
 
 ### Array rows

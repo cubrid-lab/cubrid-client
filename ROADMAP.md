@@ -149,13 +149,13 @@ versions).
 ## Compatibility and release policy
 
 The current npm runtime contract is `node >=18` (CI tests Node 18, 20, 22, 24
-and 26; Node 18 and 20 are deprecated and a removal candidate for 2.0, see
+and 26; Node 18 and 20 are deprecated, and 2.0 needs Node 24, see
 [Node.js support schedule](docs/API_STABILITY.md#nodejs-support-schedule)) and the public API is already
 1.x. [API stability](docs/API_STABILITY.md) requires a MAJOR for incompatible
 changes, including increasing the Node.js minimum. A build-tool upgrade
 (e.g. `tsup`) does not by itself justify changing the consumer Node.js floor.
 Reading DATE, TIME, TIMESTAMP and DATETIME as UTC by default (`timezone: "utc"`)
-is a 2.0 candidate ([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md),
+comes with 2.0 ([ADR 0010](docs/adr/0010-utc-temporal-default-in-2-0.md),
 [#250](https://github.com/cubrid-lab/cubrid-client/issues/250)); every 1.x release
 keeps the `"local"` default. Replacing the `*Prepared` method variants with one
 `binding` option and moving the driver interface to `cubrid-client/driver` was

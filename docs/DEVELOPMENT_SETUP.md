@@ -25,7 +25,7 @@ Run `npm run test:coverage` for offline coverage. `npm run check` runs type chec
 
 ## Node.js 18 consumer verification during 1.x
 
-**Policy:** Node 18 (and Node 20 per the established API schedule) remain supported for **all 1.x versions**, regardless of the Node 22 `.nvmrc` used to run development tools. A higher Node minimum is only a future **2.0 major** proposal; it must not slip into a 1.x patch or minor. See [ADR 0006](adr/0006-node-18-support-through-1x.md).
+**Policy:** Node 18 (and Node 20 per the established API schedule) remain supported for **all 1.x versions**, regardless of the Node 22 `.nvmrc` used to run development tools. A higher Node minimum comes only with **2.0** ([ADR 0012](adr/0012-node-24-minimum-and-release-order-of-2-0.md)); it must not slip into a 1.x patch or minor. See [ADR 0006](adr/0006-node-18-support-through-1x.md).
 
 For each 1.x release candidate, verify the **built/packed npm artifact** from a clean external Node 18 environment: ESM `import`, CommonJS `require`, relevant exported APIs, and supported dependency/runtime syntax. Run separate live CUBRID integration tests where applicable; Node 22 typecheck/build passing is **not** Node 18 consumer evidence. Record the Node version and test counts, and mark missing coverage as **unverified**.
 

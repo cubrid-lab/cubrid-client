@@ -8483,7 +8483,7 @@ describe("Integration: temporal values under TZ=UTC, Asia/Seoul and America/Los_
       await eachZone(async (zone) => {
         // 1.x default: a different instant per process TZ.
         assert.deepEqual(await read(local), [LOCAL_DECODED[zone], LOCAL_DECODED[zone]], zone);
-        // Proposed 2.0 default: the same instants everywhere, and DATETIME is SENT again.
+        // 2.0 default: the same instants everywhere, and DATETIME is SENT again.
         const fromUtc = await read(utc);
         assert.deepEqual(fromUtc, [UTC_DECODED, UTC_DECODED], zone);
         assert.equal(fromUtc[0]?.datetime, SENT.toISOString(), zone);
