@@ -466,6 +466,14 @@ export function readQueryHandle(data: Buffer): number | null {
   return responseCode >= 0 ? responseCode : null;
 }
 
+/**
+ * Read the statement type from a PREPARE or PREPARE_AND_EXECUTE response without
+ * decoding the rest of it. It follows the query handle and the result cache lifetime.
+ */
+export function readStatementType(data: Buffer): StatementType {
+  return data[2 * SIZE_INT] as StatementType;
+}
+
 // ---------------------------------------------------------------------------
 // Prepare (FC=2) and Execute (FC=3)
 // ---------------------------------------------------------------------------
@@ -771,6 +779,7 @@ export function parseFetch(
   utcDates: boolean,
   charset: TextCharset,
   shape: RowShape,
+  isCallType?: boolean,
 ): FetchResult<DecodedRow>;
 export function parseFetch(
   data: Buffer,
@@ -778,6 +787,7 @@ export function parseFetch(
   utcDates = false,
   charset: TextCharset = "utf-8",
   shape: RowShape = "object",
+  isCallType = false,
 ): FetchResult<DecodedRow> {
   assertReplySize(data);
   const reader = new PacketReader(data, 0, utcDates, charset);
@@ -801,7 +811,7 @@ export function parseFetch(
     const tupleCount = reader.parseInt();
     const rows: DecodedRow[] = [];
     if (tupleCount > 0) {
-      parseRowData(reader, columns, tupleCount, rows, false, shape);
+      parseRowData(reader, columns, tupleCount, rows, isCallType, shape);
     }
 
     return { tupleCount, rows };

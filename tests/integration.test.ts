@@ -620,6 +620,185 @@ describe("Integration: NativeCubridAdapter against Docker CUBRID", { skip: !avai
     }
   });
 
+  test("CALL and EVALUATE return their value, and a CALL is committed", async () => {
+    // add_user() is a built-in method, so no Java stored procedure is needed. It
+    // returns an object, which has no decoder, so the CALL returns no row.
+    const user = `CLIENT_${randomBytes(6).toString("hex").toUpperCase()}`;
+    const add = (n: number) => `CALL add_user('${user}_${n}', '') ON CLASS db_user`;
+    const runs: Array<(client: ReturnType<typeof createClient>) => Promise<unknown>> = [
+      (client) => client.query(add(0)),
+      (client) => client.queryPrepared(add(1)),
+      (client) => client.execute(add(2)),
+      async (client) => {
+        for await (const row of client.stream(add(3))) {
+          assert.fail(`unexpected row ${JSON.stringify(row)}`);
+        }
+      },
+    ];
+    const observer = createClient(TEST_CONFIG);
+    const kept = async () =>
+      (
+        await observer.query("SELECT name FROM db_user WHERE name LIKE ? ORDER BY name", [
+          `${user}%`,
+        ])
+      ).map((row) => row.name);
+
+    try {
+      for (const run of runs) {
+        const client = createClient(TEST_CONFIG);
+        try {
+          await run(client);
+        } finally {
+          await client.close();
+        }
+      }
+      assert.deepEqual(
+        await kept(),
+        runs.map((_, n) => `${user}_${n}`),
+      );
+
+      const undone = createClient(TEST_CONFIG);
+      try {
+        await undone.beginTransaction();
+        await undone.query(add(9));
+        await undone.rollback();
+      } finally {
+        await undone.close();
+      }
+      assert.equal((await kept()).length, runs.length);
+
+      const value = async (sql: string) =>
+        (await observer.query(sql, undefined, { rowMode: "array" }))[0];
+      assert.deepEqual(await value("EVALUATE 1 + 2"), [3]);
+      assert.deepEqual(await value("EVALUATE 'value'"), ["value"]);
+      assert.deepEqual(await value("CALL find_user('no_such_user') ON CLASS db_user"), [null]);
+      // The commit of a query() deletes a temporary LOB, so only these can read it.
+      assert.deepEqual(
+        await observer.queryPrepared("EVALUATE CHAR_TO_CLOB('text')", [], { rowMode: "array" }),
+        [["text"]],
+      );
+
+      // The server commits these before the value can be read, so there is no row.
+      await observer.query(`CREATE TABLE ${user} (a INT)`);
+      try {
+        const calls = ["EVALUATE 1", "CALL find_user('dba') ON CLASS db_user"];
+        for (const [n, call] of calls.entries()) {
+          const client = createClient(TEST_CONFIG);
+          try {
+            const sql = (a: number) => `${call}; INSERT INTO ${user} VALUES (${a})`;
+            assert.deepEqual(await client.query(sql(2 * n)), []);
+            for await (const row of client.stream(sql(2 * n + 1))) {
+              assert.fail(`unexpected row ${JSON.stringify(row)}`);
+            }
+          } finally {
+            await client.close();
+          }
+        }
+        // A ROLLBACK in the text closes the value and undoes only what comes before it.
+        const client = createClient(TEST_CONFIG);
+        try {
+          const undone = `EVALUATE 7; INSERT INTO ${user} VALUES (9); ROLLBACK`;
+          assert.deepEqual(await client.query(undone), []);
+          assert.deepEqual(
+            await client.query(`${undone}; INSERT INTO ${user} VALUES (4); SELECT 5`),
+            [],
+          );
+        } finally {
+          await client.close();
+        }
+        assert.deepEqual(await observer.query(`SELECT a FROM ${user} ORDER BY a`), [
+          { a: 0 },
+          { a: 1 },
+          { a: 2 },
+          { a: 3 },
+          { a: 4 },
+        ]);
+      } finally {
+        await observer.query(`DROP TABLE ${user}`);
+      }
+    } finally {
+      try {
+        for (const name of await kept()) {
+          await observer.query(`DROP USER ${name}`);
+        }
+      } finally {
+        await observer.close();
+      }
+    }
+  });
+
+  test("a string of several statements is committed once its rows are read", async () => {
+    const table = `client_${randomBytes(6).toString("hex")}`;
+    const insert = `INSERT INTO ${table} VALUES (-1)`;
+    // One FETCH returns these 512 rows.
+    const large = `SELECT a.i FROM ${table} a, ${table} b, ${table} c`;
+    const texts: Array<[string, number]> = [
+      [`${insert}; SELECT 1`, 0],
+      [`${insert}; CALL find_user('dba') ON CLASS db_user`, 0],
+      [`SELECT i FROM ${table} WHERE i = 99; ${insert}; SELECT 1`, 0],
+      [`SELECT 1; ${insert}`, 1],
+      [`${large}; ${insert}`, 512],
+    ];
+    type Client = ReturnType<typeof createClient>;
+    const stream = async (client: Client, sql: string, most: number) => {
+      let rows = 0;
+      for await (const _row of client.stream(sql)) {
+        rows += 1;
+        if (rows === most) break;
+      }
+      return rows;
+    };
+    const runs: Array<(client: Client, sql: string) => Promise<number>> = [
+      async (client, sql) => (await client.query(sql)).length,
+      async (client, sql) => (await client.queryPrepared(sql)).length,
+      (client, sql) => stream(client, sql, Number.POSITIVE_INFINITY),
+    ];
+    const observer = createClient(TEST_CONFIG);
+    const added = async () => {
+      const found = await observer.query(`SELECT COUNT(*) AS n FROM ${table} WHERE i = -1`);
+      await observer.query(`DELETE FROM ${table} WHERE i = -1`);
+      return Number(found[0]?.n);
+    };
+
+    try {
+      await observer.query(`CREATE TABLE ${table} (i INT)`);
+      const values = Array.from({ length: 8 }, (_, i) => [i]);
+      await observer.executeMany(`INSERT INTO ${table} VALUES (?)`, values);
+      const client = createClient(TEST_CONFIG);
+      try {
+        for (const [sql, rows] of texts) {
+          for (const run of runs) {
+            assert.equal(await run(client, sql), rows, sql);
+            assert.equal(await added(), 1, sql);
+          }
+          assert.equal(await stream(client, sql, 1), Math.min(rows, 1), sql);
+          assert.equal(await added(), 1, sql);
+        }
+        await client.beginTransaction();
+        await client.query(`${insert}; SELECT 1`);
+        await client.rollback();
+        assert.equal(await added(), 0);
+
+        // The value cannot be decoded, so the string is undone, not left to the next commit.
+        for (const value of ["c FROM db_user c LIMIT 1", "DATETIME'0000-00-00 00:00:00'"]) {
+          for (const run of runs) {
+            await assert.rejects(run(client, `SELECT ${value}; ${insert}`), QueryError);
+            await client.query("SELECT 1");
+            assert.equal(await added(), 0, value);
+          }
+        }
+      } finally {
+        await client.close();
+      }
+    } finally {
+      try {
+        await observer.query(`DROP TABLE IF EXISTS ${table}`);
+      } finally {
+        await observer.close();
+      }
+    }
+  });
+
   test("getServerVersion returns the server version and leaves a transaction's row to rollback()", async () => {
     const client = createClient(TEST_CONFIG);
 
