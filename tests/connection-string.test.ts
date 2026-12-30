@@ -125,3 +125,22 @@ test("parseConnectionString ignores a slash in the query or fragment when it che
     );
   }
 });
+
+test("parseConnectionString accepts valid broker port boundaries 1 and 65535 (#418)", () => {
+  assert.equal(parseConnectionString("cubrid://dba:secret@localhost:1/demodb").port, 1);
+  assert.equal(parseConnectionString("cubrid://dba:secret@localhost:65535/demodb").port, 65535);
+});
+
+for (const badPort of ["0", "65536", "abc"]) {
+  test(`parseConnectionString rejects invalid broker port '${badPort}' without leaking credentials or URL (#418)`, () => {
+    const syntheticPassword = "s3cretPortPass!";
+    const url = `cubrid://dba:${syntheticPassword}@localhost:${badPort}/demodb`;
+    assert.throws(
+      () => parseConnectionString(url),
+      (err: unknown) =>
+        err instanceof Error &&
+        !err.message.includes(syntheticPassword) &&
+        !err.message.includes(url),
+    );
+  });
+}
