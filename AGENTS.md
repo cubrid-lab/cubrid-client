@@ -192,3 +192,13 @@ quality, security and release expectations still apply.
 ## Repository ownership for issues and pull requests
 
 This repository owns the Node.js/TypeScript CAS driver and its npm-published API, transaction/error and compatibility contracts. Issue and PR titles, descriptions, ADR rationale and release claims must describe this package's own observable behavior and tests; do not present another project's design, incident history, roadmap or language-specific policy as governing authority. A linked external implementation can provide independent comparison evidence only. An actual npm consumer/adapter dependency may be cited by its tested public contract, not as an implementation or release prerequisite. Review issue/PR body, ADR, contributor guides, and release notes for misplaced project names before merge; do not block legitimate verified JDBC comparisons.
+
+## Human-led and bounded autonomous contributions
+
+Human-only and human-directed AI-assisted contributions are equally welcome under the existing unclaimed-work path; no agent tool or tool-specific reviewer is required.
+
+`good first issue` and any newcomer-reserved task are exclusively for human-led contributors, including people who direct AI assistance. Autonomous agents (external or maintainer-operated) must never claim, comment on, edit, assign, relabel, close, implement, submit PRs for, or otherwise take over or bypass existing newcomer-reserved issues. There are no exceptions, even with specific maintainer authorization. Human maintainers manage any newcomer issue lifecycle; agents may discover and report new opportunities without taking ownership or touching existing issues.
+
+External or maintainer-operated autonomous agents may participate only on explicitly authorized, narrowly scoped, non-reserved local issues with an accountable human operator and a verified GitHub assignee. Check ownership and overlapping PRs, record acceptance criteria, affected files, non-goals and stop conditions before work, and stop when scope, permission, safety or evidence is uncertain. This is not authorization for other work, workflow privileges, merge or release. Report material agent involvement, actual checks and results, omitted checks, residual risks and the extent of human verification truthfully. No evaluation score or AI review replaces applicable CI, independent review or required human approval.
+
+Preserve the Node.js/TypeScript public API, CAS framing, parameter binding, transaction/reconnect safety and tested package support. Existing local engineering, testing, security, review and release requirements remain unchanged. Record and review actual evidence from a bounded pilot before expanding autonomous participation.
