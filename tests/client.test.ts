@@ -169,6 +169,21 @@ for (const field of ["database", "user", "password"] as const) {
   });
 }
 
+test("createClient with a custom connectionFactory accepts options without a host", async () => {
+  const connection = new FakeConnection();
+  const { host: _host, ...options } = baseOptions();
+  const client = createClient({
+    ...options,
+    password: "",
+    connectionFactory: () => connection,
+  } as unknown as ClientOptions);
+
+  await client.query("SELECT 1");
+
+  assert.equal(connection.queries.length, 1);
+  await client.close();
+});
+
 test("createClient checks credentials before the connection factory is reached", () => {
   let created = 0;
   assert.throws(

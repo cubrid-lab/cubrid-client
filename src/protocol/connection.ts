@@ -324,6 +324,12 @@ export class CASConnection {
     this.throwIfAborted();
     this.throwIfDestroyed(DESTROYED_BEFORE_SENT);
 
+    // Node's net.connect treats an empty host as localhost, so refuse it before
+    // any socket is opened instead of reaching a local database by accident.
+    if (typeof this.config.host !== "string" || this.config.host.length === 0) {
+      throw new TypeError("host must be a non-empty string.");
+    }
+
     // Built first, so credentials the broker would not read intact open no socket.
     const openDatabase = writeOpenDatabase(
       this.config.database,
