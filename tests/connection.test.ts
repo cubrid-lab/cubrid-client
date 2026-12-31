@@ -112,6 +112,28 @@ test("CASConnection connect opens no socket for credentials the broker would cut
   }
 });
 
+test("CASConnection connect refuses an empty or missing host before opening a socket (#432)", async () => {
+  let connections = 0;
+  const { server, port } = await createMockBroker((socket) => {
+    connections += 1;
+    socket.destroy();
+  });
+
+  try {
+    for (const host of ["", undefined]) {
+      const conn = new CASConnection({ ...DEFAULT_CONFIG, port, host: host as string });
+      await assert.rejects(() => conn.connect(), {
+        name: "TypeError",
+        message: "host must be a non-empty string.",
+      });
+      assert.equal(conn.isConnected, false);
+    }
+    assert.equal(connections, 0);
+  } finally {
+    await closeServer(server);
+  }
+});
+
 test("CASConnection connect — reuse broker socket (newPort=0)", async () => {
   const { server, port } = await createMockBroker((socket) => {
     // Step 1: Read 10-byte ClientInfoExchange
