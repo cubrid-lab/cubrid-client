@@ -433,10 +433,10 @@ test("#281: zoned() reads the time when called, is frozen, and keeps the epoch a
     formatValue(zoned(new Date("9999-12-31T23:59:59.999Z")), true),
     "DATETIMETZ'9999-12-31 23:59:59.999 +00:00'",
   );
-  // The year is not zero-padded, as for a plain Date; the server reads it.
+  // The year is zero-padded to four digits, as for a plain Date.
   assert.equal(
     formatValue(zoned(new Date("0001-01-01T00:00:00.000Z")), true),
-    "DATETIMETZ'1-01-01 00:00:00.000 +00:00'",
+    "DATETIMETZ'0001-01-01 00:00:00.000 +00:00'",
   );
   assert.equal(
     encodePreparedParams([zoned(new Date("0001-01-01T00:00:00.000Z"))]).bytes.toString("hex"),
