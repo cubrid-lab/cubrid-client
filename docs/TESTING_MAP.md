@@ -101,6 +101,11 @@ The commands mirror `live-cubrid.yml`. Use `cubrid/cubrid:11.4`; another tag
 only for a declared compatibility check (for example `cubrid/cubrid:10.2`
 before a release), and say which one you ran.
 
+The suite adds a second database and removes everything afterwards, so it uses a
+throwaway container instead of the one that `make try` starts. Stop that one
+first with `make docker-down`, which keeps its data, or use another port as
+described below.
+
 ```bash
 # Start a disposable server with testdb and a broker on 127.0.0.1:33000.
 docker run -d --name cubrid-live -e CUBRID_DB=testdb \
