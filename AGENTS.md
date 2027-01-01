@@ -118,6 +118,22 @@ release safeguards. Do not create tool-dependent Oracle/Copilot routes.
 - `npm run api:check` (after build; if the public API change is intentional run `npm run api:update` and commit `api/index.d.ts`)
 - `npm run check`
 
+## Try it on a real CUBRID
+
+Before you change SQL, connections, types or transactions, reproduce the current behavior on a real server. Run the same thing again after the change.
+
+```bash
+docker run -d --name cubrid-live -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
+until docker exec --user cubrid cubrid-live csql -u dba testdb -c "SELECT VERSION()"; do sleep 2; done
+```
+
+The second command waits until CUBRID answers. Use `csql` for the SQL and a short script that imports the client to reproduce. [docs/TESTING_MAP.md](docs/TESTING_MAP.md) shows how to run the live suite on it.
+
+- Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
+- If Docker is not available, say that this was not run. Offline tests do not replace it.
+- Changes to documentation only do not need it.
+- Remove only containers that you started. An existing one may hold the person's data.
+
 ## Project Context — Performance Loop System
 
 > This repo is a **supporting track** (nice-to-have) for the Performance Loop.
