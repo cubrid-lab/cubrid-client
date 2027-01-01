@@ -594,6 +594,23 @@ test("NativeCubridAdapter checks port and connectionTimeout, which a direct call
   for (const connectionTimeout of [undefined, 0, 2147483647]) {
     assert.doesNotThrow(() => new NativeCubridAdapter({ ...DEFAULT_CONFIG, connectionTimeout }));
   }
+  for (const readTimeout of [-1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, null]) {
+    assert.throws(
+      () =>
+        new NativeCubridAdapter({
+          ...DEFAULT_CONFIG,
+          readTimeout: readTimeout as number,
+        }),
+      {
+        name: "RangeError",
+        message: "readTimeout must be between 0 and 2147483647 milliseconds.",
+      },
+      String(readTimeout),
+    );
+  }
+  for (const readTimeout of [undefined, 0, 1500, 2147483647]) {
+    assert.doesNotThrow(() => new NativeCubridAdapter({ ...DEFAULT_CONFIG, readTimeout }));
+  }
 });
 
 test("NativeCubridAdapter connect passes maxConnectionRetryCount to the CAS and keeps the cause", async () => {

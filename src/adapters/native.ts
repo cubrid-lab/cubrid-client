@@ -27,6 +27,7 @@ import {
   assertValidMaxReplyBytes,
   assertValidPort,
   assertValidQueryOptions,
+  assertValidReadTimeout,
   assertValidRetryCount,
   assertValidStreamOptions,
   assertValidTimezone,
@@ -325,6 +326,7 @@ export class NativeCubridAdapter implements DriverAdapter {
     assertValidCredentials(config);
     assertValidPort(config.port);
     assertValidConnectionTimeout(config.connectionTimeout);
+    assertValidReadTimeout(config.readTimeout);
     assertValidRetryCount(config.maxConnectionRetryCount);
     assertValidMaxLobBytes(config.maxLobBytes);
     assertValidMaxReplyBytes(config.maxReplyBytes);

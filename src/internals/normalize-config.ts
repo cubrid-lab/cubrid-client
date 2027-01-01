@@ -195,7 +195,7 @@ export function assertValidConnectionTimeout(connectionTimeout: unknown): void {
 }
 
 /** A value that quietly disabled the timeout would leave queries able to hang. */
-function assertValidReadTimeout(readTimeout: unknown): void {
+export function assertValidReadTimeout(readTimeout: unknown): void {
   if (
     readTimeout !== undefined &&
     !(
