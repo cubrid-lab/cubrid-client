@@ -58,6 +58,20 @@ mistaking bots for people, or adding mandatory attribution boilerplate.
 
 **Supported consumer runtime (1.x):** Node 18 and Node 20 remain supported for the entire `cubrid-client@1.x` line. Developers may use Node 22 (`.nvmrc`) for tools, but must not raise `engines.node` or ship Node >18-only output in a 1.x release. Confirm packed ESM/CJS under Node 18; future runtime-floor changes require a 2.0 MAJOR review. See [ADR 0006](docs/adr/0006-node-18-support-through-1x.md).
 
+## Run CUBRID locally
+
+You need Docker with Compose v2 and `make`.
+
+```bash
+make try                             # start CUBRID, wait for it and run a first query
+make csql                            # open CUBRID's SQL shell; ;exit leaves it
+make csql SQL="SELECT VERSION()"     # run one statement
+make docker-down                     # stop it and keep the data
+```
+
+If port 33000 is taken, add `CUBRID_TEST_PORT=33522`, or any free port, to each command.
+The database is `testdb`, the user is `dba` and the password is empty.
+
 ## Development Setup
 
 ### Prerequisites
