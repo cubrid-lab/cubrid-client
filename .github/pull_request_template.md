@@ -14,8 +14,8 @@ After:
 ## Changes
 
 <!-- What changed, and what you left out on purpose. For a public API, dependency or breaking
-change, link the maintainer's decision, or say that it is pending. Every 1.x release keeps Node 18
-support. -->
+change, link the maintainer's decision, or say that it is pending. For a public API change, also say
+whether it is additive or breaking for existing code. Every 1.x release keeps Node 18 support. -->
 
 -
 
