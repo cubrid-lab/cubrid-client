@@ -20,7 +20,6 @@ import {
 } from "../src/protocol/constants.js";
 import { PacketReader } from "../src/protocol/packet-reader.js";
 import { PacketWriter } from "../src/protocol/packet-writer.js";
-import { zoned } from "../src/types/zoned-param.js";
 import {
   assertLiteralParams,
   assertSingleStatement,
@@ -59,6 +58,7 @@ import {
   writePrepareAndExecute,
   writeSetDbParameter,
 } from "../src/protocol/protocol.js";
+import { zoned } from "../src/types/zoned-param.js";
 import {
   DML_FRAMES,
   GENERATED_KEYS_FRAMES,
