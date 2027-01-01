@@ -123,12 +123,13 @@ release safeguards. Do not create tool-dependent Oracle/Copilot routes.
 Before you change SQL, connections, types or transactions, reproduce the current behavior on a real server. Run the same thing again after the change.
 
 ```bash
-docker run -d --name cubrid-live -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
-until docker exec --user cubrid cubrid-live csql -u dba testdb -c "SELECT VERSION()"; do sleep 2; done
+docker run -d --name cubrid-live -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4 &&
+  for _ in $(seq 60); do docker exec --user cubrid cubrid-live csql -u dba testdb -c "SELECT VERSION()" && break; sleep 5; done
 ```
 
-The second command waits until CUBRID answers. Use `csql` for the SQL and a short script that imports the client to reproduce. [docs/TESTING_MAP.md](docs/TESTING_MAP.md) shows how to run the live suite on it.
+The loop waits up to five minutes. If no version appears, or Docker reports that the name or port is taken, stop and report it; do not test another server. Reproduce with a short script that imports the client, and use `csql` to look at the data. [docs/TESTING_MAP.md](docs/TESTING_MAP.md) shows how to run the live suite on it.
 
+- Start both runs from the same data: use tables of your own, and recreate them in between.
 - Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
 - If Docker is not available, say that this was not run. Offline tests do not replace it.
 - Changes to documentation only do not need it.
