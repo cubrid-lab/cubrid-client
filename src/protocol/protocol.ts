@@ -2249,7 +2249,11 @@ function formatZoned(time: number): string {
 
 /** `YYYY-MM-DD HH:MM:SS.mmm` of the UTC fields. */
 function utcDatetimeText(date: Date): string {
-  const y = date.getUTCFullYear();
+  const year = date.getUTCFullYear();
+  if (year < MIN_DATETIME_YEAR || year > MAX_DATETIME_YEAR) {
+    throw new Error("Date parameter is outside the DATETIME years 0001 to 9999");
+  }
+  const y = String(year).padStart(4, "0");
   const mo = String(date.getUTCMonth() + 1).padStart(2, "0");
   const d = String(date.getUTCDate()).padStart(2, "0");
   const h = String(date.getUTCHours()).padStart(2, "0");

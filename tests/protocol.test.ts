@@ -58,6 +58,7 @@ import {
   writePrepareAndExecute,
   writeSetDbParameter,
 } from "../src/protocol/protocol.js";
+import { zoned } from "../src/types/zoned-param.js";
 import {
   DML_FRAMES,
   GENERATED_KEYS_FRAMES,
@@ -1358,6 +1359,22 @@ test("formatValue rejects NUL and Ctrl-Z bytes in both modes", () => {
 test("formatValue formats Date", () => {
   const d = new Date(Date.UTC(2025, 0, 1, 0, 0, 0, 0));
   assert.equal(formatValue(d, true), "DATETIME'2025-01-01 00:00:00.000'");
+});
+
+test("formatValue pads Date years to four digits", () => {
+  for (const year of ["0001", "0070", "0999", "2025"]) {
+    const d = new Date(`${year}-01-02T03:04:05.000Z`);
+    assert.equal(formatValue(d, true), `DATETIME'${year}-01-02 03:04:05.000'`);
+    assert.equal(formatValue(zoned(d), true), `DATETIMETZ'${year}-01-02 03:04:05.000 +00:00'`);
+  }
+});
+
+test("formatValue refuses Date years outside 0001 to 9999", () => {
+  for (const iso of ["0000-01-02T03:04:05.000Z", "+010000-01-02T03:04:05.000Z"]) {
+    assert.throws(() => formatValue(new Date(iso), true), {
+      message: "Date parameter is outside the DATETIME years 0001 to 9999",
+    });
+  }
 });
 
 test("formatValue formats Date using UTC getters", () => {
