@@ -13,17 +13,19 @@ After:
 
 ## Changes
 
-<!-- What changed, and what you left out on purpose. For a public API, dependency or breaking change,
-link the maintainer's decision. Every 1.x release keeps Node 18 support. -->
+<!-- What changed, and what you left out on purpose. For a public API, dependency or breaking
+change, link the maintainer's decision, or say that it is pending. Every 1.x release keeps Node 18
+support. -->
 
 -
 
 ## Validation
 
 <!-- Results of `npm run check` and `npm run lint:ci`, and the checks you did not run and why. If an
-exported type changed, add `npm run build && npm run api:check`. For a fix, name the test that failed
-before the change. For database behavior, add the live result with the CUBRID version and the number of
-tests that ran; a mock does not show it. See docs/ENGINEERING_INVARIANTS.md. -->
+exported type changed, add `npm run build && npm run api:check`. For a fix, name the test that
+failed before the change, or say why there is none. For database behavior, add the live result with
+the CUBRID version and the number of tests that ran; a mock does not show it. See
+docs/ENGINEERING_INVARIANTS.md. -->
 
 -
 
