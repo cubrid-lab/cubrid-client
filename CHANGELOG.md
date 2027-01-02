@@ -5,6 +5,23 @@ This file is the **commit-level history**; the curated GitHub Release text for e
 version lives in `docs/releases/vX.Y.Z.md`. Release notes must describe verified
 user-visible behavior and known limitations, not just completed implementation.
 
+## [1.7.4](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.3...v1.7.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* bug: Handle a zero-capacity packet writer without a ([#415](https://github.com/cubrid-lab/cubrid-client/issues/415)) ([a0b2af2](https://github.com/cubrid-lab/cubrid-client/commit/a0b2af2e4fa556471b1756e43142b257168bbd69))
+* commit a string of several statements that the server left open ([#411](https://github.com/cubrid-lab/cubrid-client/issues/411)) ([01cb786](https://github.com/cubrid-lab/cubrid-client/commit/01cb7862d2a3b432edc37b0117330703ec113cb5))
+* count a damaged deferred COMMIT reply once in failedExchanges and unknownOutcomes ([#404](https://github.com/cubrid-lab/cubrid-client/issues/404)) ([d079ec3](https://github.com/cubrid-lab/cubrid-client/commit/d079ec37fc016ea48145f2ed239308d4ef07ed46))
+* handle zero-capacity PacketWriter growth without infinite loop ([#420](https://github.com/cubrid-lab/cubrid-client/issues/420)) ([a0b2af2](https://github.com/cubrid-lab/cubrid-client/commit/a0b2af2e4fa556471b1756e43142b257168bbd69))
+* pad Date years to four digits and refuse years outside 0001 to 9999 ([#457](https://github.com/cubrid-lab/cubrid-client/issues/457)) ([9683a09](https://github.com/cubrid-lab/cubrid-client/commit/9683a090d8052b19ce212766502f8fe6a0c53227))
+* refuse an empty or missing host before opening a socket ([#458](https://github.com/cubrid-lab/cubrid-client/issues/458)) ([6731e97](https://github.com/cubrid-lab/cubrid-client/commit/6731e972374db483e7034e33f3f89d80cfa3e17a))
+* reject an empty or NUL-containing name in escapeIdentifier() ([#405](https://github.com/cubrid-lab/cubrid-client/issues/405)) ([f47a7b5](https://github.com/cubrid-lab/cubrid-client/commit/f47a7b5d2f62a7d42cc34c613e70d12182bea3c5)), refs [#397](https://github.com/cubrid-lab/cubrid-client/issues/397)
+* reject an invalid port or connectionTimeout in normalizeConfig() ([#402](https://github.com/cubrid-lab/cubrid-client/issues/402)) ([2db60de](https://github.com/cubrid-lab/cubrid-client/commit/2db60de549ce02a27c009c23ee0065da6ad71c19))
+* report malformed percent-encoding and extra path segments in parseConnectionString() ([#403](https://github.com/cubrid-lab/cubrid-client/issues/403)) ([0e79e34](https://github.com/cubrid-lab/cubrid-client/commit/0e79e34fb96f8637feed3118e9e09bacc27667ab))
+* return the value of CALL and EVALUATE and commit the call ([#409](https://github.com/cubrid-lab/cubrid-client/issues/409)) ([62c374f](https://github.com/cubrid-lab/cubrid-client/commit/62c374feaab8fbe3c8580feebadaf6b91587178d))
+* validate readTimeout in NativeCubridAdapter constructor ([#425](https://github.com/cubrid-lab/cubrid-client/issues/425)) ([e50554c](https://github.com/cubrid-lab/cubrid-client/commit/e50554cb342f0b18c4df6dfa2078f653286d57d6))
+
 ## [1.7.3](https://github.com/cubrid-lab/cubrid-client/compare/v1.7.2...v1.7.3) (2026-12-23)
 
 
